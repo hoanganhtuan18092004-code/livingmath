@@ -133,6 +133,11 @@ a{color:var(--accent)}
 .w-ctrl button{border:1px solid var(--rule);background:transparent;color:var(--ink);border-radius:6px;width:2.2em;height:2em}
 .w-ctrl input{flex:1;accent-color:var(--accent)}
 .w-out{font-family:var(--ui);font-size:.72em;color:var(--muted);text-align:center;margin-top:.25em;font-variant-numeric:tabular-nums}
+.widget.plane canvas{aspect-ratio:2/1}
+.p-in{flex-wrap:wrap;justify-content:center;gap:.3em .8em}
+.p-in label{display:flex;align-items:center;font-family:var(--serif);font-size:1.15em;color:var(--ink)}
+.p-in input{width:5.2em;font:inherit;font-size:.85em;text-align:center;border:1px solid var(--rule);border-radius:5px;background:var(--paper);color:var(--ink);padding:1px 3px;margin:0 1px}
+.p-in input.bad{border-color:var(--sin)}
 .w-out b.s{color:var(--sin)} .w-out b.c{color:var(--cos)}
 
 /* bìa */

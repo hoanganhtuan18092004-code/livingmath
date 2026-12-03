@@ -12,7 +12,7 @@ còn tác giả thêm bài mới, câu hỏi mới, âm thanh, video bất cứ 
 
 Kho mã nguồn: https://github.com/hoanganhtuan18092004-code/livingmath
 
-Link riêng cho từng bài: `.../#bai-ham-sin-cos` · cho từng trang: `.../#trang-5`.
+Link riêng cho từng bài: `.../#bai-ham-sin-cos`, `.../#bai-mat-phang-3-diem` · cho từng trang: `.../#trang-5`.
 
 ## Cấu trúc thư mục
 
@@ -63,6 +63,12 @@ Lưu ý: ai biết link `#tac-gia` cũng mở được bàn viết, nhưng chỉ
 | `[link] url \| chữ` | liên kết |
 | `[tương tác] duong-tron` | đường tròn đơn vị quay được, vẽ đồ thị sin |
 | `[tương tác] tam-giac` | hình tam giác vuông đối, kề, huyền |
+| `[tương tác] mat-phang \| 1,0,0; 0,2,0; 0,0,3` | mặt phẳng qua 3 điểm A, B, C trong Oxyz: học sinh nhập toạ độ, kéo để xoay, máy tính vectơ pháp tuyến và phương trình |
 | `---` | sang trang mới |
 
 Sách tự dàn trang theo kích cỡ màn hình: máy tính hiện hai trang mở, điện thoại hiện một trang.
+
+## Lịch sử phiên bản
+
+- **v1.1.0** (03/12/2026): thêm Bài 2 "Phương trình mặt phẳng đi qua 3 điểm không thẳng hàng" (tích có hướng, quy trình 4 bước, 2 ví dụ, phương trình đoạn chắn, 5 câu hỏi luyện tập); thêm hình tương tác 3D `[tương tác] mat-phang`; sửa link thẳng tới bài (`#bai-...`) khi mở lần đầu.
+- **v1.0.0** (03/12/2026): bản đầu tiên, Bài 1 "Hàm sin và hàm cos: bóng của một chuyển động quay".

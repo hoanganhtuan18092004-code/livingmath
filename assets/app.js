@@ -122,6 +122,7 @@ function tagBlock(tag, rest){
       const w = norm(a);
       if (w === 'duong-tron' || w === 'circle') return { html: circleWidgetHTML() };
       if (w === 'tam-giac' || w === 'triangle') return { html: triangleSVG() };
+      if (w.startsWith('mat-phang') || w === 'plane') return { html: planeWidgetHTML(b) };
       return null;
     }
   }
@@ -212,7 +213,97 @@ function initCircle(el){
   }
   requestAnimationFrame(frame);
 }
-function hydrate(root){ $$('[data-widget=circle]', root).forEach(initCircle); syncAudioUI(); }
+/* ---- Mặt phẳng qua 3 điểm (ℝ³): nhập toạ độ, kéo để xoay ---- */
+function planeWidgetHTML(spec){
+  const def = (spec && spec.split(';').length === 3) ? spec.split(';').map(x => x.trim()) : ['1,0,0', '0,2,0', '0,0,3'];
+  return `<div class="widget plane" data-widget="plane"><canvas></canvas>
+  <div class="w-ctrl p-in">${['A','B','C'].map((k, i) => `<label>${k}(<input value="${esc(def[i])}" aria-label="Toạ độ ${k}" inputmode="decimal">)</label>`).join('')}</div>
+  <div class="w-out">&nbsp;</div></div>`;
+}
+const V = { sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]], mul:(a,k)=>a.map(x=>x*k),
+  cross:(a,b)=>[a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]], dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+  len:a=>Math.hypot(a[0],a[1],a[2]) };
+const numFmt = x => { const r = Math.round(x * 1000) / 1000; return (Object.is(r, -0) ? 0 : r).toString().replace('-', '−'); };
+function planeEquation(n, A){
+  let c = [...n, -V.dot(n, A)];
+  const ints = c.every(x => Math.abs(x - Math.round(x)) < 1e-9);
+  if (ints) { c = c.map(Math.round); const g = c.reduce((g, x) => { x = Math.abs(x); while (x) [g, x] = [x, g % x]; return g; }, 0) || 1; c = c.map(x => x / g); }
+  const first = c.slice(0, 3).find(x => Math.abs(x) > 1e-12);
+  if (first < 0) c = c.map(x => -x);
+  const vars = ['x','y','z',''];
+  let out = '';
+  c.forEach((k, i) => {
+    if (Math.abs(k) < 1e-12) return;
+    const a = Math.abs(k), sgn = k < 0 ? '-' : '+';
+    const coef = (a === 1 && vars[i]) ? '' : numFmt(a);
+    out += (out ? ` ${sgn} ` : (k < 0 ? '-' : '')) + coef + vars[i];
+  });
+  return { tex: (out || '0') + ' = 0', coef: c };
+}
+function initPlane(el){
+  if (el._on) return; el._on = true;
+  const cv = $('canvas', el), ctx = cv.getContext('2d'), ins = $$('input', el), out = $('.w-out', el);
+  let yaw = -0.9, pitch = 0.42, drag = null, auto = true, P = null, last = performance.now();
+  const read = () => {
+    const pts = ins.map(i => i.value.replace(/[−–]/g, '-').split(/[,;\s]+/).filter(Boolean).map(Number));
+    ins.forEach((i, k) => i.classList.toggle('bad', pts[k].length !== 3 || pts[k].some(isNaN)));
+    if (pts.some(p => p.length !== 3 || p.some(isNaN))) { P = null; out.textContent = 'Nhập mỗi điểm dạng: x, y, z'; return; }
+    const [A, B, C] = pts, AB = V.sub(B, A), AC = V.sub(C, A), n = V.cross(AB, AC);
+    P = { A, B, C, AB, AC, n, ok: V.len(n) > 1e-9 };
+    const f = v => '(' + v.map(numFmt).join('; ') + ')';
+    if (!P.ok) { out.innerHTML = `AB = ${f(AB)}, AC = ${f(AC)} cùng phương → <b class="s">A, B, C thẳng hàng</b>: không xác định duy nhất một mặt phẳng.`; return; }
+    const eq = planeEquation(n, A);
+    out.innerHTML = `AB = ${f(AB)} · AC = ${f(AC)} · <b class="s">n = [AB, AC] = ${f(n)}</b><br>Phương trình: <b class="c">${tex(eq.tex, false)}</b>`;
+  };
+  ins.forEach(i => i.addEventListener('input', read)); read();
+  ['pointerdown','touchstart','keydown'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+  cv.style.touchAction = 'none'; cv.style.cursor = 'grab';
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, yaw, pitch }; auto = false; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => { if (!drag) return; yaw = drag.yaw + (e.clientX - drag.x) * 0.01; pitch = Math.max(-1.2, Math.min(1.4, drag.pitch + (e.clientY - drag.y) * 0.01)); });
+  cv.addEventListener('pointerup', () => drag = null);
+  const css = n => getComputedStyle(el).getPropertyValue(n).trim();
+  function frame(now){
+    if (!cv.isConnected) return;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (auto) yaw += dt * 0.35;
+    const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    if (!W) { requestAnimationFrame(frame); return; }
+    if (cv.width !== Math.round(W*dpr)) { cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr); }
+    ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+    const ink = css('--ink'), mute = css('--muted'), red = css('--sin'), blue = css('--cos'), acc = css('--accent');
+    let ext = 3; if (P) ext = Math.max(2, ...P.A.map(Math.abs), ...P.B.map(Math.abs), ...P.C.map(Math.abs)) * 1.15;
+    const s = Math.min(W, H * 1.6) / (ext * 3.2), cx = W / 2, cy = H * 0.58;
+    const cy_ = Math.cos(yaw), sy_ = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const raw = p => { const x1 = p[0]*cy_ - p[1]*sy_, y1 = p[0]*sy_ + p[1]*cy_; return [s*x1, -s*(p[2]*cp + y1*sp)]; };
+    const mid = P ? V.mul(V.add(V.add(P.A, P.B), P.C), 1/6) : [0,0,0], m0 = raw(mid);
+    const pr = p => { const q = raw(p); return [cx + q[0] - m0[0], H/2 + q[1] - m0[1]]; };
+    const line = (a, b, col, w = 1.5, dash) => { const A = pr(a), B = pr(b); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(...A); ctx.lineTo(...B); ctx.stroke(); ctx.setLineDash([]); };
+    const arrow = (a, b, col, w = 2.2) => { line(a, b, col, w); const A = pr(a), B = pr(b), ang = Math.atan2(B[1]-A[1], B[0]-A[0]), h = 8; ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(...B); ctx.lineTo(B[0]-h*Math.cos(ang-0.4), B[1]-h*Math.sin(ang-0.4)); ctx.lineTo(B[0]-h*Math.cos(ang+0.4), B[1]-h*Math.sin(ang+0.4)); ctx.fill(); };
+    const label = (p, t, col, dx = 6, dy = -6) => { const q = pr(p); ctx.fillStyle = col; ctx.fillText(t, q[0] + dx, q[1] + dy); };
+    ctx.font = `${Math.max(10, H*0.06)}px Be Vietnam Pro, sans-serif`;
+    // trục Oxyz
+    [[[ext,0,0],'x'],[[0,ext,0],'y'],[[0,0,ext],'z']].forEach(([e, t]) => { line([0,0,0], V.mul(e, -0.35), mute, 1, [3,4]); arrow([0,0,0], e, mute, 1); label(e, t, mute); });
+    label([0,0,0], 'O', mute, -12, 14);
+    if (P) {
+      const { A, B, C, AB, AC, n } = P;
+      if (P.ok) {
+        const G = V.mul(V.add(V.add(A, B), C), 1/3), u = V.mul(AB, 1 / V.len(AB)), vv = V.cross(n, u), v = V.mul(vv, 1 / V.len(vv)), k = ext * 0.95;
+        const corners = [[1,1],[1,-1],[-1,-1],[-1,1]].map(([a, b]) => pr(V.add(G, V.add(V.mul(u, a*k), V.mul(v, b*k)))));
+        ctx.fillStyle = acc; ctx.globalAlpha = 0.13; ctx.beginPath(); corners.forEach((q, i) => i ? ctx.lineTo(...q) : ctx.moveTo(...q)); ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = 0.45; ctx.strokeStyle = acc; ctx.lineWidth = 1; ctx.stroke(); ctx.globalAlpha = 1;
+        ctx.fillStyle = acc; ctx.globalAlpha = 0.18; ctx.beginPath(); [A, B, C].map(pr).forEach((q, i) => i ? ctx.lineTo(...q) : ctx.moveTo(...q)); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+        const nn = V.mul(n, ext * 0.55 / V.len(n));
+        arrow(G, V.add(G, nn), red, 2.6); label(V.add(G, nn), 'n', red);
+      }
+      arrow(A, B, blue); arrow(A, C, blue);
+      [[A,'A'],[B,'B'],[C,'C']].forEach(([p, t]) => { const q = pr(p); ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(q[0], q[1], 4, 0, Math.PI*2); ctx.fill(); label(p, t, ink); });
+    }
+    ctx.fillStyle = mute; ctx.fillText('kéo để xoay', 6, H - 6);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+function hydrate(root){ $$('[data-widget=circle]', root).forEach(initCircle); $$('[data-widget=plane]', root).forEach(initPlane); syncAudioUI(); }
 
 /* =========================================================
    3. ÂM THANH  /  VIDEO  /  CÂU HỎI (bắt sự kiện chung)
@@ -652,7 +743,10 @@ async function start(){
   wireReader(); wireDesk();
   layoutSize(); paginate(); buildDrawer();
   $('#loading').remove();
-  pos = 0; show(); route();
+  const firstHash = location.hash;
+  pos = 0; show();
+  if (firstHash && location.hash !== firstHash) history.replaceState(null, '', firstHash);
+  route();
   addEventListener('hashchange', route);
   // thông báo bài mới cho độc giả quay lại
   const seen = store.get(LS.seen, null);
