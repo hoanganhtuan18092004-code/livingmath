@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Toán Học Sống — Sách toán sống thời AI</title>
+<meta name="description" content="Sách toán sống: đọc như sách thật, bài mới cập nhật liên tục.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;0,7..72,700;1,7..72,400&family=Be+Vietnam+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/katex/katex.min.css">
+<script defer src="assets/katex/katex.min.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+<script defer src="assets/app.js"></script>
+</head>
+<body class="theme-paper">
+
+<!-- ============ PHẦN ĐỘC GIẢ ============ -->
+<header class="topbar">
+  <button class="icon-btn" id="btnToc" title="Mục lục" aria-label="Mục lục">☰</button>
+  <div class="brand"><span id="brandTitle">Toán Học Sống</span><small id="brandSub">Sách toán sống</small></div>
+  <div class="tools">
+    <div class="menu-wrap">
+      <button class="icon-btn" id="btnAa" title="Cỡ chữ và nền" aria-label="Cỡ chữ và nền">Aa</button>
+      <div class="menu" id="menuAa" hidden>
+        <div class="menu-row"><span>Cỡ chữ</span>
+          <button data-font="-1">A−</button><button data-font="1">A+</button></div>
+        <div class="menu-row"><span>Nền</span>
+          <button data-theme="paper">Giấy</button><button data-theme="night">Đêm</button><button data-theme="auto">Theo máy</button></div>
+        <div class="menu-row"><span>Tiếng lật trang</span><button id="btnSound">Bật</button></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="stage" id="stage">
+  <div class="loading" id="loading">Đang dàn trang…</div>
+  <button class="nav-arrow prev" id="btnPrev" aria-label="Trang trước">‹</button>
+  <div class="book" id="book">
+    <div class="side left" id="slotL"></div>
+    <div class="side right" id="slotR"></div>
+    <div class="leaf" id="leaf" hidden>
+      <div class="face front" id="leafFront"></div>
+      <div class="face back" id="leafBack"></div>
+    </div>
+  </div>
+  <button class="nav-arrow next" id="btnNext" aria-label="Trang sau">›</button>
+</main>
+
+<footer class="bottombar">
+  <span class="draft-flag" id="draftFlag" hidden>Bản nháp · <a href="#tac-gia">về bàn viết</a></span>
+  <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Kéo để chuyển trang">
+  <span class="pageno" id="pageNo">–</span>
+</footer>
+
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head"><b>Mục lục</b><button class="icon-btn" id="btnTocClose" aria-label="Đóng">✕</button></div>
+  <nav id="drawerList"></nav>
+  <p class="drawer-foot">Sách sống: bài mới được tác giả cập nhật liên tục.<br><a href="#tac-gia" class="author-link">Bàn viết của tác giả</a></p>
+</aside>
+<div class="scrim" id="scrim"></div>
+<div class="toast" id="toast" hidden></div>
+
+<!-- ============ BÀN VIẾT CỦA TÁC GIẢ (#tac-gia) ============ -->
+<section class="desk" id="desk" hidden>
+  <header class="desk-top">
+    <div><b>Bàn viết của tác giả</b> <span class="saved" id="savedAt">Nháp tự lưu trong trình duyệt này</span></div>
+    <div class="desk-actions">
+      <button id="dkView" class="btn">📖 Xem trong sách</button>
+      <button id="dkPublish" class="btn primary">⬆ Đăng lên GitHub</button>
+      <button id="dkExport" class="btn">⬇ Xuất data/book.js</button>
+      <label class="btn">📂 Nhập<input type="file" id="dkImport" accept=".js,.json" hidden></label>
+      <button id="dkReset" class="btn ghost">↺ Bỏ nháp</button>
+      <a href="#" id="dkReader" class="btn ghost">Trang độc giả ↗</a>
+    </div>
+  </header>
+  <div class="desk-body">
+    <aside class="desk-side">
+      <h3>Thông tin sách</h3>
+      <label>Tên sách<input id="bkTitle"></label>
+      <label>Phụ đề<input id="bkSub"></label>
+      <label>Tác giả<input id="bkAuthor"></label>
+      <label>Lời mở đầu<textarea id="bkIntro" rows="4"></textarea></label>
+      <h3>Các bài <button class="btn small" id="lsAdd">+ Bài mới</button></h3>
+      <ol class="lesson-list" id="lessonList"></ol>
+    </aside>
+    <div class="desk-edit">
+      <div class="edit-meta">
+        <input id="lsTitle" class="title-input" placeholder="Tên bài">
+        <div class="meta-row">
+          <label>Ngày <input type="date" id="lsDate"></label>
+          <label class="check"><input type="checkbox" id="lsNew"> Gắn nhãn “Mới”</label>
+          <span class="spacer"></span>
+          <button class="btn small" id="lsUp" title="Đưa lên">↑</button>
+          <button class="btn small" id="lsDown" title="Đưa xuống">↓</button>
+          <button class="btn small danger" id="lsDel">Xoá bài</button>
+        </div>
+      </div>
+      <div class="toolbar" id="toolbar">
+        <button data-ins="## Tiêu đề mục\n">Tiêu đề</button>
+        <button data-ins="**chữ đậm**">Đậm</button>
+        <button data-ins="$\\sin\\alpha$">Công thức</button>
+        <button data-ins="$$\\sin^2\\alpha+\\cos^2\\alpha=1$$\n">Công thức riêng dòng</button>
+        <button data-ins="> Ghi chú nổi bật\n">Ghi chú</button>
+        <button data-ins="[ghi nhớ] Điều cần nhớ\n">Ghi nhớ</button>
+        <button data-ins="[hỏi] Câu hỏi? || Đáp án\n">Câu hỏi</button>
+        <button data-ins="[audio] https://voca.ro/1eNfhwToIo0A | Nghe thầy giảng\n">Âm thanh</button>
+        <button data-ins="[video] https://www.youtube.com/watch?v=MÃ_VIDEO | Xem video\n">YouTube</button>
+        <button data-ins="[hình] https://địa-chỉ-ảnh.png | Chú thích\n">Hình</button>
+        <button data-ins="[link] https://... | Tên liên kết\n">Liên kết</button>
+        <button data-ins="[tương tác] duong-tron\n">Đường tròn quay</button>
+        <button data-ins="\n---\n">Sang trang</button>
+        <button id="btnHelp" class="help">? Cú pháp</button>
+      </div>
+      <textarea id="lsBody" spellcheck="false"></textarea>
+      <div class="help-box" id="helpBox" hidden>
+        <b>Cú pháp viết bài</b> (mỗi khối một dòng, cách nhau bằng dòng trống):
+        <code>## Tiêu đề</code> · <code>**đậm**</code> · <code>*nghiêng*</code> · <code>$công thức$</code> · <code>$$công thức riêng dòng$$</code> ·
+        <code>&gt; ghi chú</code> · <code>- gạch đầu dòng</code> · <code>[ghi nhớ] …</code> · <code>[hỏi] câu hỏi || đáp án</code> ·
+        <code>[audio] link Vocaroo hoặc .mp3 | chú thích</code> · <code>[video] link YouTube | chú thích</code> · <code>[hình] link ảnh | chú thích</code> ·
+        <code>[link] url | chữ</code> · <code>[tương tác] duong-tron</code> · <code>[tương tác] tam-giac</code> · <code>---</code> sang trang mới.
+        Sách tự dàn trang theo cỡ màn hình.
+      </div>
+    </div>
+    <div class="desk-preview">
+      <div class="preview-label">Xem trước</div>
+      <div class="preview-page page" id="preview"><div class="page-inner" id="previewInner"></div></div>
+    </div>
+  </div>
+</section>
+
+<dialog id="ghDialog" class="gh-dialog">
+  <form method="dialog" id="ghForm">
+    <h3>Đăng lên GitHub</h3>
+    <p class="muted">Ghi bản nháp vào file <code>data/book.js</code> của kho GitHub Pages. Độc giả thấy bài mới sau khoảng 1–2 phút.</p>
+    <label>Tài khoản / tổ chức<input name="owner" required placeholder="vd: maitheduy"></label>
+    <label>Tên kho (repository)<input name="repo" required placeholder="vd: toan-song"></label>
+    <label>Nhánh<input name="branch" value="main"></label>
+    <label>Đường dẫn file<input name="path" value="data/book.js"></label>
+    <label>Mã truy cập (fine-grained token, quyền Contents: Read and write)<input name="token" type="password" autocomplete="off" required></label>
+    <label class="check"><input type="checkbox" name="remember"> Nhớ mã trên máy này (chỉ dùng máy riêng)</label>
+    <p class="gh-status" id="ghStatus"></p>
+    <div class="dlg-actions"><button value="cancel" class="btn ghost" formnovalidate>Huỷ</button><button id="ghGo" value="go" class="btn primary">Đăng</button></div>
+  </form>
+</dialog>
+
+<div class="page measure" id="measure" aria-hidden="true"><div class="page-inner" id="measureInner"></div></div>
+</body>
+</html>

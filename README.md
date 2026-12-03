@@ -1,0 +1,68 @@
+# Toán Học Sống — sách toán sống thời AI
+
+Một cuốn sách điện tử "sống": độc giả đọc như sách thật (lật trang 3D, mục lục, cỡ chữ, nền giấy/đêm),
+còn tác giả thêm bài mới, câu hỏi mới, âm thanh, video bất cứ lúc nào.
+
+## Hai đường link đi thành một cặp
+
+| Ai dùng | Link |
+|---|---|
+| 📖 Độc giả (chạy sách) | **https://hoanganhtuan18092004-code.github.io/livingmath/** |
+| ✍️ Tác giả (bàn viết) | **https://hoanganhtuan18092004-code.github.io/livingmath/#tac-gia** |
+
+Kho mã nguồn: https://github.com/hoanganhtuan18092004-code/livingmath
+
+Link riêng cho từng bài: `.../#bai-ham-sin-cos` · cho từng trang: `.../#trang-5`.
+
+## Cấu trúc thư mục
+
+```
+index.html          trang sách (cả độc giả lẫn tác giả)
+assets/style.css    giao diện
+assets/app.js       dàn trang, lật trang, âm thanh, video, bàn viết
+assets/katex/       bộ hiển thị công thức toán (chạy cả khi không có mạng CDN)
+data/book.js        NỘI DUNG SÁCH: file duy nhất thay đổi khi cập nhật bài
+```
+
+## Đưa lên GitHub (làm một lần)
+
+1. Tạo kho mới trên GitHub, ở đây là `livingmath` (Public).
+2. Tải toàn bộ các file trong thư mục này lên kho (Add file → Upload files, kéo cả thư mục `assets`, `data`).
+3. Vào **Settings → Pages → Build and deployment**: Source = *Deploy from a branch*, Branch = `main`, thư mục `/ (root)` → Save.
+4. Sau 1–2 phút, sách có ở https://hoanganhtuan18092004-code.github.io/livingmath/.
+
+## Tác giả cập nhật bài như thế nào
+
+Mở link `#tac-gia` → **Bàn viết của tác giả**:
+
+- Sửa thông tin sách, thêm/xoá/sắp xếp bài, gắn nhãn "Mới".
+- Viết bài bằng cú pháp đơn giản (bấm các nút trên thanh công cụ để chèn), xem trước ngay bên phải.
+- Bản nháp tự lưu trong trình duyệt. Nút **Xem trong sách** để xem bản nháp khi lật trang thật.
+- Đăng bài, chọn một trong hai cách:
+  - **Đăng lên GitHub** (nhanh nhất): nhập tài khoản, tên kho và một *fine-grained personal access token*
+    (GitHub → Settings → Developer settings → Fine-grained tokens → chỉ chọn kho này → quyền *Contents: Read and write*).
+    Không chia sẻ mã này với ai; chỉ tích "Nhớ mã" trên máy riêng.
+  - **Xuất data/book.js**: tải file về rồi upload đè lên `data/book.js` trong kho trên GitHub.
+
+Lưu ý: ai biết link `#tac-gia` cũng mở được bàn viết, nhưng chỉ người có mã truy cập GitHub mới đăng được bài.
+
+## Cú pháp viết bài
+
+| Viết | Kết quả |
+|---|---|
+| `## Tiêu đề` | tiêu đề mục |
+| `**đậm**`, `*nghiêng*` | chữ đậm, nghiêng |
+| `$\sin\alpha$` / `$$\sin^2\alpha+\cos^2\alpha=1$$` | công thức trong dòng / riêng dòng (LaTeX) |
+| `> ghi chú` | khung ghi chú |
+| `- ý` | gạch đầu dòng |
+| `[ghi nhớ] ...` | khung "Ghi nhớ" |
+| `[hỏi] Câu hỏi? \|\| Đáp án` | câu hỏi có nút "Xem đáp án" |
+| `[audio] https://voca.ro/... \| chú thích` | trình phát âm thanh (Vocaroo, file .mp3, Google Drive) |
+| `[video] https://youtu.be/... \| chú thích` | video YouTube (bấm để phát ngay trong trang) |
+| `[hình] link-ảnh \| chú thích` | hình minh hoạ |
+| `[link] url \| chữ` | liên kết |
+| `[tương tác] duong-tron` | đường tròn đơn vị quay được, vẽ đồ thị sin |
+| `[tương tác] tam-giac` | hình tam giác vuông đối, kề, huyền |
+| `---` | sang trang mới |
+
+Sách tự dàn trang theo kích cỡ màn hình: máy tính hiện hai trang mở, điện thoại hiện một trang.

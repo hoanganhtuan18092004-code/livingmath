@@ -1,0 +1,667 @@
+/* =========================================================
+   Toán Học Sống — sách toán sống
+   Một file index.html, hai "cửa":
+     • trang độc giả:  .../            (đọc như sách thật, lật trang)
+     • bàn viết tác giả: .../#tac-gia (soạn bài, xem trước, đăng)
+   Dữ liệu sách nằm ở data/book.js  (window.BOOK_DATA = {...})
+   ========================================================= */
+(() => {
+'use strict';
+
+const LS = { draft:'toansong.draft.v1', prefs:'toansong.prefs.v1', gh:'toansong.github.v1', seen:'toansong.seen.v1' };
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+const store = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k){ try { localStorage.removeItem(k); } catch {} }
+};
+const fmtDate = d => { if (!d) return ''; const [y,m,dd] = String(d).slice(0,10).split('-'); return dd && m ? `${dd}/${m}/${y}` : d; };
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+
+/* ---------------- trạng thái ---------------- */
+let published = null;          // sách đã đăng (data/book.js)
+let book = null;               // sách đang hiển thị (đã đăng hoặc bản nháp)
+let viewingDraft = false;
+let pages = [];                // các trang vật lý: {html, cls, lesson, folio, running}
+let lessonStart = [];          // trang bắt đầu của mỗi bài
+let pos = 0;                   // trang đang mở (chỉ số vật lý)
+let spread = true;             // true = hai trang, false = một trang
+let busy = false;
+const prefs = Object.assign({ font: 0, theme: 'paper', sound: true }, store.get(LS.prefs, {}));
+
+/* =========================================================
+   1. TRÌNH DỊCH CÚ PHÁP BÀI VIẾT  →  các khối HTML
+   ========================================================= */
+function tex(src, display){
+  if (window.katex) {
+    try { return katex.renderToString(src, { displayMode: !!display, throwOnError: false, strict: false }); } catch {}
+  }
+  return `<span class="math-fallback">${esc(src)}</span>`;
+}
+function inline(s){
+  return String(s).split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g).map((seg, i) => {
+    if (i % 2) return seg.startsWith('$$') ? tex(seg.slice(2, -2), true) : tex(seg.slice(1, -1), false);
+    return esc(seg)
+      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+      .replace(/\*([^*]+)\*/g, '<i>$1</i>')
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  }).join('');
+}
+const splitPipe = (s, sep='|') => { const i = s.indexOf(sep); return i < 0 ? [s.trim(), ''] : [s.slice(0,i).trim(), s.slice(i+sep.length).trim()]; };
+const norm = t => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/[\s_]+/g,'-');
+
+function audioSrc(url){
+  let m;
+  if ((m = url.match(/(?:voca\.ro|vocaroo\.com)\/(?:embed\/)?([A-Za-z0-9]+)/))) return 'https://media.vocaroo.com/mp3/' + m[1];
+  if ((m = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?.*id=)([\w-]+)/))) return 'https://drive.google.com/uc?export=download&id=' + m[1];
+  return url;
+}
+function youtubeId(url){
+  const m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/);
+  return m ? m[1] : (/^[\w-]{11}$/.test(url) ? url : null);
+}
+
+function parse(src){
+  const lines = String(src || '').replace(/\r/g, '').split('\n');
+  const blocks = [];
+  let para = [], list = [], note = [];
+  const flush = () => {
+    if (para.length) { blocks.push({ html: `<p>${inline(para.join(' '))}</p>` }); para = []; }
+    if (list.length) { blocks.push({ html: `<ul>${list.map(x => `<li>${inline(x)}</li>`).join('')}</ul>` }); list = []; }
+    if (note.length) { blocks.push({ html: `<div class="note">${note.map(inline).join('<br>')}</div>` }); note = []; }
+  };
+  for (const raw of lines) {
+    const line = raw.trim();
+    let m;
+    if (!line) { flush(); continue; }
+    if (line === '---') { flush(); blocks.push({ brk: true }); continue; }
+    if ((m = line.match(/^(#{1,3})\s+(.+)$/))) { flush(); const h = m[1].length + 1; blocks.push({ keep: true, html: `<h${h}>${inline(m[2])}</h${h}>` }); continue; }
+    if ((m = line.match(/^>\s?(.*)$/))) { if (para.length || list.length) { const n = note; note = []; flush(); note = n; } note.push(m[1]); continue; }
+    if (note.length) { const n = note; note = []; flush(); note = []; blocks.push({ html: `<div class="note">${n.map(inline).join('<br>')}</div>` }); }
+    if ((m = line.match(/^\$\$([\s\S]+)\$\$$/))) { flush(); blocks.push({ html: `<div class="formula">${tex(m[1], true)}</div>` }); continue; }
+    if ((m = line.match(/^[-•]\s+(.+)$/))) { if (para.length) { const l = list; list = []; flush(); list = l; } list.push(m[1]); continue; }
+    if ((m = line.match(/^\[([^\]]+)\](?!\()\s*(.*)$/))) {
+      const b = tagBlock(norm(m[1]), m[2]);
+      if (b) { flush(); blocks.push(b); continue; }
+    }
+    if (list.length) flush();
+    para.push(line);
+  }
+  flush();
+  return blocks;
+}
+
+function tagBlock(tag, rest){
+  const [a, b] = splitPipe(rest);
+  switch (tag) {
+    case 'audio': case 'am-thanh': case 'nghe': case 'mp3': {
+      if (!a) return null;
+      const src = audioSrc(a);
+      const ext = /voca/.test(a) ? '<a href="' + esc(a) + '" target="_blank" rel="noopener">Vocaroo ↗</a>' : '';
+      return { html: `<div class="audio-wrap"><div class="audio" data-src="${esc(src)}"><button class="play" data-act="audio" aria-label="Phát">▶</button><div class="bar" data-act="seek"><span></span></div><span class="time">Nghe</span>${ext}</div>${b ? `<div class="cap">🎧 ${inline(b)}</div>` : ''}</div>` };
+    }
+    case 'video': case 'youtube': {
+      const id = youtubeId(a);
+      if (!id) return { html: `<p class="linkline"><a href="${esc(a)}" target="_blank" rel="noopener">▶ ${inline(b || a)}</a></p>` };
+      return { html: `<div class="video-wrap"><div class="video" data-act="video" data-yt="${id}" style="background-image:url(https://i.ytimg.com/vi/${id}/hqdefault.jpg)"></div>${b ? `<div class="cap">${inline(b)}</div>` : ''}</div>` };
+    }
+    case 'hoi': case 'cau-hoi': case 'question': {
+      const [q, ans] = splitPipe(rest, '||');
+      return { html: `<div class="qa"><div class="q">${inline(q)}</div>${ans ? `<button data-act="qa">Xem đáp án</button><div class="a">${inline(ans)}</div>` : ''}</div>` };
+    }
+    case 'ghi-nho': case 'nho':
+      return { html: `<div class="remember">${inline(rest)}</div>` };
+    case 'hinh': case 'anh': case 'image':
+      return { html: `<figure class="figure"><img src="${esc(a)}" alt="${esc(b)}" loading="lazy">${b ? `<figcaption>${inline(b)}</figcaption>` : ''}</figure>` };
+    case 'link': case 'lien-ket':
+      return { html: `<p class="linkline">🔗 <a href="${esc(a)}" target="_blank" rel="noopener">${inline(b || a)}</a></p>` };
+    case 'tuong-tac': case 'widget': {
+      const w = norm(a);
+      if (w === 'duong-tron' || w === 'circle') return { html: circleWidgetHTML() };
+      if (w === 'tam-giac' || w === 'triangle') return { html: triangleSVG() };
+      return null;
+    }
+  }
+  return null;
+}
+
+/* =========================================================
+   2. HÌNH TƯƠNG TÁC
+   ========================================================= */
+function circleWidgetHTML(){
+  return `<div class="widget circle" data-widget="circle"><canvas></canvas>
+  <div class="w-ctrl"><button data-w="play" aria-label="Dừng/chạy">⏸</button><input type="range" min="-360" max="1080" step="1" value="30" aria-label="Góc quay"><span class="w-deg">30°</span></div>
+  <div class="w-out">&nbsp;</div></div>`;
+}
+function triangleSVG(){
+  return `<div class="widget tri"><svg viewBox="0 0 440 200" font-family="Literata,Georgia,serif" font-size="15">
+  <polygon points="40,170 340,170 340,40" fill="none" stroke="currentColor" stroke-width="2"/>
+  <path d="M325 170 v-15 h15" fill="none" stroke="currentColor"/>
+  <path d="M85 170 A45 45 0 0 0 81 152" fill="none" stroke="var(--accent)" stroke-width="2"/>
+  <text x="92" y="162" fill="var(--accent)" font-style="italic">α</text>
+  <line x1="340" y1="170" x2="340" y2="40" stroke="var(--sin)" stroke-width="4"/>
+  <line x1="40" y1="170" x2="340" y2="170" stroke="var(--cos)" stroke-width="4"/>
+  <text x="350" y="110" fill="var(--sin)">cạnh đối</text>
+  <text x="150" y="192" fill="var(--cos)">cạnh kề</text>
+  <text x="140" y="92" transform="rotate(-23 170 100)">cạnh huyền</text>
+  </svg><div class="w-out"><b class="s">sin α = đối / huyền</b> &nbsp;·&nbsp; <b class="c">cos α = kề / huyền</b></div></div>`;
+}
+
+function initCircle(el){
+  if (el._on) return; el._on = true;
+  const cv = $('canvas', el), ctx = cv.getContext('2d');
+  const btn = $('[data-w=play]', el), rng = $('input', el), degOut = $('.w-deg', el), out = $('.w-out', el);
+  let deg = 30, playing = true, last = performance.now();
+  btn.onclick = e => { e.stopPropagation(); playing = !playing; btn.textContent = playing ? '⏸' : '▶'; };
+  rng.oninput = () => { playing = false; btn.textContent = '▶'; deg = +rng.value; };
+  ['pointerdown','touchstart'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+  const css = n => getComputedStyle(el).getPropertyValue(n).trim();
+  function frame(now){
+    if (!cv.isConnected) return;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (playing) { deg += dt * 45; if (deg > 1080) deg = 0; rng.value = Math.round(deg); }
+    const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    if (!W) { requestAnimationFrame(frame); return; }
+    if (cv.width !== Math.round(W*dpr)) { cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr); }
+    ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+    const ink = css('--ink'), mute = css('--muted'), sinC = css('--sin'), cosC = css('--cos'), rule = css('--rule');
+    const R = H * 0.38, cx = H * 0.5, cy = H * 0.5, a = deg * Math.PI / 180;
+    const px = cx + R*Math.cos(a), py = cy - R*Math.sin(a);
+    ctx.lineWidth = 1; ctx.strokeStyle = mute; ctx.fillStyle = mute; ctx.font = `${Math.max(10,H*0.065)}px Be Vietnam Pro, sans-serif`;
+    // trục
+    ctx.beginPath(); ctx.moveTo(cx - R*1.25, cy); ctx.lineTo(cx + R*1.25, cy); ctx.moveTo(cx, cy + R*1.25); ctx.lineTo(cx, cy - R*1.25); ctx.stroke();
+    ctx.fillText('x', cx + R*1.2, cy - 4); ctx.fillText('y', cx + 4, cy - R*1.15);
+    ctx.fillText('1', cx + R + 3, cy + 13); ctx.fillText('−1', cx - R - 16, cy + 13);
+    // đường tròn
+    ctx.strokeStyle = ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.stroke();
+    // cung góc
+    ctx.strokeStyle = css('--accent'); ctx.lineWidth = 1.5; ctx.beginPath();
+    const turns = ((a % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI);
+    ctx.arc(cx, cy, R*0.22, 0, -turns, true); ctx.stroke();
+    // đường chiếu
+    ctx.setLineDash([4,4]); ctx.strokeStyle = mute; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, cy); ctx.moveTo(px, py); ctx.lineTo(cx, py); ctx.stroke();
+    // nối sang đồ thị
+    const gx0 = H * 1.05, gx1 = W - 6, span = gx1 - gx0;
+    ctx.strokeStyle = rule; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(gx0, py); ctx.stroke(); ctx.setLineDash([]);
+    // bán kính
+    ctx.strokeStyle = ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.stroke();
+    // bóng cos (xanh) và sin (đỏ)
+    ctx.lineCap = 'round'; ctx.lineWidth = 5;
+    ctx.strokeStyle = cosC; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, cy); ctx.stroke();
+    ctx.strokeStyle = sinC; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, py); ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI*2); ctx.fill();
+    ctx.fillText('M', px + 7, py - 7);
+    // đồ thị sin: điểm mới nhất nằm bên trái, sóng trôi sang phải
+    ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(gx0, cy); ctx.lineTo(gx1, cy); ctx.stroke();
+    ctx.strokeStyle = sinC; ctx.lineWidth = 2; ctx.beginPath();
+    for (let i = 0; i <= span; i += 2) { const t = a - (i / span) * 2 * Math.PI; const y = cy - R*Math.sin(t); i ? ctx.lineTo(gx0 + i, y) : ctx.moveTo(gx0 + i, y); }
+    ctx.stroke();
+    ctx.fillStyle = sinC; ctx.beginPath(); ctx.arc(gx0, py, 4, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = mute; ctx.fillText('đồ thị y = sin α', gx0 + 6, H - 6);
+    const d = Math.round(deg), k = Math.floor(d / 360), r = ((d % 360) + 360) % 360;
+    degOut.textContent = d + '°';
+    const c = Math.cos(a), s = Math.sin(a), f = v => (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3).replace('-', '−');
+    const tn = Math.abs(c) < 1e-3 ? 'không xác định' : f(s/c);
+    out.innerHTML = `${k > 0 ? `${k} vòng + ${r}° · ` : ''}<b class="c">cos = ${f(c)}</b> · <b class="s">sin = ${f(s)}</b> · tan = ${tn}`;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+function hydrate(root){ $$('[data-widget=circle]', root).forEach(initCircle); syncAudioUI(); }
+
+/* =========================================================
+   3. ÂM THANH  /  VIDEO  /  CÂU HỎI (bắt sự kiện chung)
+   ========================================================= */
+const player = new Audio(); player.preload = 'none';
+let playingSrc = null;
+const tfmt = t => isFinite(t) ? `${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}` : '0:00';
+function syncAudioUI(){
+  $$('.audio').forEach(el => {
+    const on = el.dataset.src === playingSrc;
+    $('.play', el).textContent = on && !player.paused ? '❚❚' : '▶';
+    $('.bar span', el).style.width = on && player.duration ? (player.currentTime / player.duration * 100) + '%' : '0%';
+    const t = $('.time', el);
+    if (on) t.textContent = `${tfmt(player.currentTime)} / ${tfmt(player.duration)}`;
+  });
+}
+['timeupdate','play','pause','ended','loadedmetadata'].forEach(e => player.addEventListener(e, syncAudioUI));
+player.addEventListener('error', () => { if (playingSrc) toast('Không phát được âm thanh này. Hãy mở bằng liên kết gốc.'); });
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]');
+  if (!t) return;
+  const act = t.dataset.act;
+  if (act === 'audio') {
+    const src = t.closest('.audio').dataset.src;
+    if (playingSrc !== src) { player.src = src; playingSrc = src; player.play().catch(()=>{}); }
+    else player.paused ? player.play().catch(()=>{}) : player.pause();
+    syncAudioUI();
+  } else if (act === 'seek') {
+    const src = t.closest('.audio').dataset.src;
+    if (playingSrc === src && player.duration) { const r = t.getBoundingClientRect(); player.currentTime = (e.clientX - r.left) / r.width * player.duration; }
+  } else if (act === 'video') {
+    if (t.classList.contains('playing')) return;
+    t.classList.add('playing');
+    t.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${t.dataset.yt}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="YouTube"></iframe>`;
+  } else if (act === 'qa') {
+    t.closest('.qa').classList.add('open');
+  } else if (act === 'goto') {
+    e.preventDefault(); closeDrawer(); goTo(+t.dataset.page);
+  }
+});
+
+/* =========================================================
+   4. DÀN TRANG  (chia nội dung thành các trang như sách in)
+   ========================================================= */
+const coverArt = `<svg viewBox="0 0 200 200" fill="none" stroke="#f6e9d2"><circle cx="100" cy="100" r="70" stroke-width="2"/>
+<line x1="15" y1="100" x2="185" y2="100" stroke-opacity=".5"/><line x1="100" y1="185" x2="100" y2="15" stroke-opacity=".5"/>
+<line x1="100" y1="100" x2="160.6" y2="65" stroke-width="2"/><line x1="100" y1="100" x2="160.6" y2="100" stroke="#8fc1ff" stroke-width="6" stroke-linecap="round"/>
+<line x1="100" y1="100" x2="100" y2="65" stroke="#ff9b8a" stroke-width="6" stroke-linecap="round"/>
+<line x1="160.6" y1="65" x2="160.6" y2="100" stroke-dasharray="4 4"/><line x1="160.6" y1="65" x2="100" y2="65" stroke-dasharray="4 4"/>
+<circle cx="160.6" cy="65" r="5" fill="#f6e9d2"/></svg>`;
+
+function lessonHead(L, i){
+  return { html: `<div class="lesson-head"><div class="kicker">Bài ${i+1}${L.date ? ' · ' + fmtDate(L.date) : ''}${L.isNew ? '<span class="badge">Mới</span>' : ''}</div><h1>${inline(L.title || 'Bài chưa đặt tên')}</h1></div>` };
+}
+
+function flow(blocks){
+  const inner = $('#measureInner'), out = [];
+  let cur = [];
+  const fits = () => inner.scrollHeight <= inner.clientHeight + 1;
+  const push = () => { if (cur.length) out.push(cur.map(b => b.html).join('')); cur = []; inner.innerHTML = ''; };
+  for (const b of blocks) {
+    if (b.brk) { push(); continue; }
+    inner.insertAdjacentHTML('beforeend', b.html);
+    if (fits() || !cur.length) { cur.push(b); continue; }
+    inner.lastElementChild.remove();
+    const carry = (cur.length > 1 && cur[cur.length-1].keep) ? [cur.pop()] : [];
+    push();
+    cur = [...carry, b];
+    inner.innerHTML = cur.map(x => x.html).join('');
+  }
+  push();
+  return out.length ? out : [''];
+}
+
+function paginate(){
+  const intro = book.intro ? [{ html: `<p class="intro">${inline(book.intro)}</p>` }] : [];
+  // các bài
+  const lessonPages = (book.lessons || []).map((L, i) => flow([lessonHead(L, i), ...parse(L.content)]));
+  // mục lục (2 lần: đếm số trang, rồi điền số trang)
+  const tocBlocks = nums => [{ html: `<h2 class="toc-title">Mục lục</h2>` }, ...intro,
+    ...(book.lessons || []).map((L, i) => ({ html: `<a class="toc-row" href="#" data-act="goto" data-page="${nums ? nums[i] : 0}"><span class="n">Bài ${i+1}</span><span class="t">${inline(L.title || '')}${L.isNew ? '<span class="badge">Mới</span>' : ''}</span><span class="p">${nums ? nums[i] : '000'}</span></a>` }))];
+  const tocCount = flow(tocBlocks(null)).length;
+  lessonStart = []; let p = 1 + tocCount;
+  lessonPages.forEach(arr => { lessonStart.push(p); p += arr.length; });
+  const toc = flow(tocBlocks(lessonStart));
+
+  pages = [{ cls: 'cover', html: `<div><div class="series">Sách toán sống · thời AI</div><h1>${esc(book.title)}</h1><div class="sub">${esc(book.subtitle || '')}</div></div>${coverArt}<div class="by"><span>${esc(book.author || '')}</span><span>${(book.lessons||[]).length} bài · cập nhật ${fmtDate(book.updated)}</span></div>` }];
+  toc.forEach(h => pages.push({ html: h, running: book.title }));
+  lessonPages.forEach((arr, i) => arr.forEach((h, k) => pages.push({ html: h, lesson: i, running: k ? (book.lessons[i].title || '') : '' })));
+  if (spread && pages.length % 2 === 0) pages.push({ cls: 'blank', html: '' });
+  pages.push({ cls: 'backcover', html: `<h2>Sách vẫn đang được viết tiếp…</h2><p style="text-align:center">Đây là một cuốn sách sống: thầy sẽ thêm bài mới, câu hỏi mới, bài giảng âm thanh và video.<br>Hãy quay lại thường xuyên nhé!</p><p style="text-align:center;opacity:.75">Cập nhật lần cuối: ${fmtDate(book.updated)}</p>` });
+  pages.forEach((pg, i) => pg.folio = (pg.cls === 'cover' || pg.cls === 'backcover' || pg.cls === 'blank') ? '' : i);
+}
+
+function pageHTML(i){
+  const pg = pages[i];
+  if (!pg) return '';
+  return `<div class="page ${pg.cls || ''}">${pg.running ? `<div class="running">${inline(pg.running)}</div>` : ''}<div class="page-inner">${pg.html}</div>${pg.folio !== '' ? `<div class="folio">${pg.folio}</div>` : ''}</div>`;
+}
+
+/* =========================================================
+   5. KÍCH THƯỚC + LẬT TRANG
+   ========================================================= */
+function layoutSize(){
+  const st = $('#stage'), W = st.clientWidth - (innerWidth > 600 ? 120 : 16), H = st.clientHeight - 24;
+  spread = innerWidth >= 900 && W / H > 1.05;
+  let pw, ph;
+  if (spread) { ph = H; pw = ph * 0.72; if (pw * 2 > W) { pw = W / 2; ph = pw / 0.72; } }
+  else { pw = Math.min(W, 600); ph = Math.min(H, pw / 0.62); if (ph < H && pw / ph > 0.78) pw = ph * 0.78; }
+  const fs = Math.max(14, Math.min(19, pw / 29)) * (1 + prefs.font * 0.08);
+  const r = document.documentElement.style;
+  r.setProperty('--pw', Math.floor(pw) + 'px'); r.setProperty('--ph', Math.floor(ph) + 'px'); r.setProperty('--fs', fs.toFixed(2) + 'px');
+  $('#book').classList.toggle('single', !spread);
+}
+
+// trang hiển thị cho vị trí p
+function view(p){
+  if (!spread) return { L: -1, R: p };
+  const L = p % 2 ? p : p - 1;           // trang lẻ ở bên trái, bìa (0) ở bên phải
+  return { L, R: L + 1 };
+}
+function fill(el, i){ el.innerHTML = (i >= 0 && i < pages.length) ? pageHTML(i) : ''; hydrate(el); }
+function show(){
+  const { L, R } = view(pos);
+  fill($('#slotL'), spread ? L : -1); fill($('#slotR'), R);
+  const bk = $('#book');
+  bk.classList.toggle('closed-front', spread && L < 0);
+  bk.classList.toggle('closed-back', spread && R >= pages.length);
+  updateChrome();
+}
+function updateChrome(){
+  const { L, R } = view(pos);
+  const last = pages.length - 1;
+  $('#btnPrev').disabled = pos <= 0;
+  $('#btnNext').disabled = spread ? R >= last : pos >= last;
+  const shown = [L, R].filter(i => i >= 0 && i <= last && pages[i].folio !== '').map(i => pages[i].folio);
+  $('#pageNo').textContent = shown.length ? `Trang ${shown.join('–')} / ${last - 1}` : (pos === 0 ? 'Bìa sách' : 'Bìa sau');
+  const sc = $('#scrub'); sc.max = last; sc.value = pos;
+  const li = currentLesson();
+  $$('#drawerList a').forEach(a => a.classList.toggle('cur', +a.dataset.lesson === li));
+  if (!isAuthorHash()) history.replaceState(null, '', pos ? '#trang-' + pos : location.pathname + location.search);
+}
+function currentLesson(){ let k = -1; lessonStart.forEach((s, i) => { if (pos >= s) k = i; }); return k; }
+
+function step(dir){
+  if (busy) return;
+  const { L, R } = view(pos), last = pages.length - 1;
+  if (dir > 0 && (spread ? R >= last : pos >= last)) return;
+  if (dir < 0 && pos <= 0) return;
+  const target = spread ? (dir > 0 ? R + 1 : Math.max(0, L - 1)) : pos + dir;
+  animate(dir, target);
+}
+
+function animate(dir, target){
+  busy = true; flipSound();
+  const leaf = $('#leaf'), front = $('#leafFront'), back = $('#leafBack');
+  const cur = view(pos), nxt = view(target);
+  leaf.className = 'leaf ' + (dir > 0 ? 'fwd' : 'back');
+  let from, to;
+  if (spread) {
+    if (dir > 0) { fill(front, cur.R); fill(back, nxt.L); fill($('#slotR'), nxt.R); from = 0; to = -180; }
+    else         { fill(front, cur.L); fill(back, nxt.R); fill($('#slotL'), nxt.L); from = 0; to = 180; }
+    const bk = $('#book');
+    bk.classList.toggle('closed-front', nxt.L < 0);
+    bk.classList.toggle('closed-back', nxt.R >= pages.length);
+  } else {
+    if (dir > 0) { fill(front, pos); back.innerHTML = '<div class="page"></div>'; fill($('#slotR'), target); from = 0; to = -180; }
+    else         { fill(front, target); back.innerHTML = '<div class="page"></div>'; from = -180; to = 0; }
+  }
+  leaf.hidden = false;
+  const dur = 750, ease = 'cubic-bezier(.45,.05,.25,1)';
+  const anim = leaf.animate([
+    { transform: `rotateY(${from}deg)` },
+    { transform: `rotateY(${(from + to) / 2}deg) translateZ(30px)`, offset: .5 },
+    { transform: `rotateY(${to}deg)` }], { duration: dur, easing: ease });
+  // bóng đổ (dùng opacity của pseudo-element qua biến)
+  const sh = (t) => { front.style.setProperty('--shade', t); back.style.setProperty('--shade', t); };
+  const t0 = performance.now();
+  (function shade(now){ const k = Math.min(1, (now - t0) / dur); sh(Math.sin(k * Math.PI).toFixed(3)); if (k < 1 && !leaf.hidden) requestAnimationFrame(shade); })(t0);
+  anim.onfinish = () => { pos = target; show(); leaf.hidden = true; front.innerHTML = back.innerHTML = ''; busy = false; };
+}
+
+function goTo(p, instant){
+  p = Math.max(0, Math.min(pages.length - 1, p));
+  const a = view(pos), b = view(p);
+  if (a.L === b.L && a.R === b.R) { pos = p; updateChrome(); return; }
+  if (!instant && Math.abs(p - pos) <= (spread ? 2 : 1)) return animate(p > pos ? 1 : -1, p);
+  if (instant) { pos = p; show(); return; }
+  // nhảy xa: lật nhanh một lần
+  animate(p > pos ? 1 : -1, p);
+}
+
+/* tiếng lật trang (tạo bằng WebAudio, không cần file) */
+let actx;
+function flipSound(){
+  if (!prefs.sound) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const len = actx.sampleRate * 0.35, buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) { const t = i / len; d[i] = (Math.random()*2-1) * Math.pow(Math.sin(Math.PI * t), 2) * (0.5 + 0.5*Math.sin(t*40)) * 0.35; }
+    const src = actx.createBufferSource(), f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 0.7;
+    src.buffer = buf; src.connect(f).connect(actx.destination); src.start();
+  } catch {}
+}
+
+/* =========================================================
+   6. GIAO DIỆN ĐỘC GIẢ
+   ========================================================= */
+function buildDrawer(){
+  $('#brandTitle').textContent = book.title || 'Sách sống';
+  $('#brandSub').textContent = book.subtitle || '';
+  document.title = (book.title || 'Sách sống') + ' — Sách toán sống';
+  $('#drawerList').innerHTML = `<a href="#" data-act="goto" data-page="0" data-lesson="-1">Bìa sách<small>Mục lục ở trang 1</small></a>` +
+    (book.lessons || []).map((L, i) => `<a href="#" data-act="goto" data-page="${lessonStart[i]}" data-lesson="${i}">Bài ${i+1}. ${inline(L.title || '')}${L.isNew ? '<span class="badge">Mới</span>' : ''}<small>${fmtDate(L.date)} · trang ${lessonStart[i]}</small></a>`).join('');
+}
+function openDrawer(){ $('#drawer').classList.add('open'); $('#scrim').classList.add('on'); }
+function closeDrawer(){ $('#drawer').classList.remove('open'); $('#scrim').classList.remove('on'); }
+function toast(msg, ms = 4500, onClick){
+  const t = $('#toast'); t.innerHTML = msg; t.hidden = false; t.onclick = () => { t.hidden = true; onClick && onClick(); };
+  clearTimeout(t._h); t._h = setTimeout(() => t.hidden = true, ms);
+}
+function applyPrefs(){
+  const th = prefs.theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'paper') : prefs.theme;
+  document.body.className = 'theme-' + th;
+  $$('[data-theme]').forEach(b => b.classList.toggle('on', b.dataset.theme === prefs.theme));
+  $('#btnSound').textContent = prefs.sound ? 'Bật' : 'Tắt';
+  $('#btnSound').classList.toggle('on', prefs.sound);
+  store.set(LS.prefs, prefs);
+}
+
+function relayout(keep = true){
+  const li = currentLesson(), off = li >= 0 ? pos - lessonStart[li] : pos;
+  layoutSize(); paginate(); buildDrawer();
+  if (keep && li >= 0) { const end = li + 1 < lessonStart.length ? lessonStart[li+1] - 1 : pages.length - 2; pos = Math.min(lessonStart[li] + off, end); }
+  else pos = Math.min(pos, pages.length - 1);
+  show();
+}
+
+function wireReader(){
+  $('#btnPrev').onclick = () => step(-1);
+  $('#btnNext').onclick = () => step(1);
+  $('#btnToc').onclick = openDrawer; $('#btnTocClose').onclick = closeDrawer; $('#scrim').onclick = closeDrawer;
+  $('#btnAa').onclick = e => { e.stopPropagation(); $('#menuAa').hidden = !$('#menuAa').hidden; };
+  document.addEventListener('click', e => { if (!e.target.closest('.menu-wrap')) $('#menuAa').hidden = true; });
+  $$('[data-font]').forEach(b => b.onclick = () => { prefs.font = Math.max(-2, Math.min(4, prefs.font + +b.dataset.font)); applyPrefs(); relayout(); });
+  $$('[data-theme]').forEach(b => b.onclick = () => { prefs.theme = b.dataset.theme; applyPrefs(); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyPrefs);
+  $('#btnSound').onclick = () => { prefs.sound = !prefs.sound; applyPrefs(); };
+  $('#scrub').oninput = e => { if (!busy) goTo(+e.target.value, true); };
+  document.addEventListener('keydown', e => {
+    if (!$('#desk').hidden || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (['ArrowRight','PageDown',' '].includes(e.key)) { e.preventDefault(); step(1); }
+    if (['ArrowLeft','PageUp'].includes(e.key)) { e.preventDefault(); step(-1); }
+    if (e.key === 'Home') goTo(0, true);
+    if (e.key === 'End') goTo(pages.length - 1, true);
+  });
+  // vuốt / kéo để lật
+  let sx = null, sy = 0, st = 0;
+  const stage = $('#stage');
+  stage.addEventListener('pointerdown', e => {
+    if (e.target.closest('button,a,input,iframe,.audio,.video,.widget,.qa')) return;
+    sx = e.clientX; sy = e.clientY; st = Date.now();
+  });
+  stage.addEventListener('pointerup', e => {
+    if (sx == null) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) && Date.now() - st < 900) step(dx < 0 ? 1 : -1);
+    else if (Math.abs(dx) < 6 && Math.abs(dy) < 6 && !window.getSelection().toString()) {
+      // chạm vào mép trang để lật
+      const r = $('#book').getBoundingClientRect(), x = e.clientX - r.left;
+      if (x > r.width * 0.86) step(1); else if (x < r.width * 0.14) step(-1);
+    }
+  });
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => relayout(), 200); });
+}
+
+/* =========================================================
+   7. BÀN VIẾT CỦA TÁC GIẢ  (#tac-gia)
+   ========================================================= */
+let draft = null, sel = 0;
+const isAuthorHash = () => location.hash === '#tac-gia';
+
+function loadDraft(){ draft = store.get(LS.draft, null) || clone(published); draft.lessons = draft.lessons || []; }
+let saveT;
+function saveDraft(){
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    store.set(LS.draft, draft);
+    $('#savedAt').textContent = 'Đã lưu nháp lúc ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  }, 300);
+}
+function deskList(){
+  $('#lessonList').innerHTML = draft.lessons.map((L, i) =>
+    `<li data-i="${i}" class="${i === sel ? 'sel' : ''}">${i+1}. ${esc(L.title || '(chưa đặt tên)')}${L.isNew ? ' <span class="badge">Mới</span>' : ''}<small>${fmtDate(L.date)}</small></li>`).join('')
+    || '<li style="color:#7b6f60">Chưa có bài nào.</li>';
+}
+function deskSelect(i){
+  sel = Math.max(0, Math.min(draft.lessons.length - 1, i));
+  const L = draft.lessons[sel];
+  const dis = !L;
+  ['#lsTitle','#lsDate','#lsNew','#lsBody','#lsUp','#lsDown','#lsDel'].forEach(s => $(s).disabled = dis);
+  $('#lsTitle').value = L?.title || ''; $('#lsDate').value = L?.date || ''; $('#lsNew').checked = !!L?.isNew; $('#lsBody').value = L?.content || '';
+  deskList(); deskPreview();
+}
+function deskPreview(){
+  const L = draft.lessons[sel];
+  if (!L) { $('#previewInner').innerHTML = '<p>Chưa có bài. Bấm “+ Bài mới”.</p>'; return; }
+  const html = [lessonHead(L, sel), ...parse(L.content)].map(b => b.brk ? '<div class="pbreak">— sang trang mới —</div>' : b.html).join('');
+  $('#previewInner').innerHTML = html; hydrate($('#previewInner'));
+}
+function openDesk(){
+  loadDraft();
+  $('#desk').hidden = false;
+  $('#bkTitle').value = draft.title || ''; $('#bkSub').value = draft.subtitle || ''; $('#bkAuthor').value = draft.author || ''; $('#bkIntro').value = draft.intro || '';
+  $('#dkReader').href = location.pathname + location.search;
+  deskSelect(sel);
+}
+function closeDesk(){ $('#desk').hidden = true; }
+
+function bookJS(data){
+  return `/* Sách Toán Sống — dữ liệu sách. File này do "Bàn viết của tác giả" tạo ra.\n   Cập nhật: ${new Date().toLocaleString('vi-VN')} */\nwindow.BOOK_DATA = ${JSON.stringify(data, null, 2)};\n`;
+}
+function b64utf8(s){
+  const bytes = new TextEncoder().encode(s); let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function ghPublish(cfg, text){
+  const api = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${cfg.path.split('/').map(encodeURIComponent).join('/')}`;
+  const headers = { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github+json' };
+  let sha;
+  const r = await fetch(api + '?ref=' + encodeURIComponent(cfg.branch), { headers, cache: 'no-store' });
+  if (r.ok) sha = (await r.json()).sha;
+  else if (r.status !== 404) throw new Error(r.status === 401 ? 'Mã truy cập không hợp lệ.' : 'GitHub trả lỗi ' + r.status);
+  const body = { message: 'Cập nhật sách ' + new Date().toLocaleString('vi-VN'), content: b64utf8(text), branch: cfg.branch };
+  if (sha) body.sha = sha;
+  const p = await fetch(api, { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!p.ok) { const j = await p.json().catch(() => ({})); throw new Error(j.message || ('GitHub trả lỗi ' + p.status)); }
+}
+
+function wireDesk(){
+  const bind = (id, key) => $(id).addEventListener('input', e => { draft[key] = e.target.value; saveDraft(); });
+  bind('#bkTitle', 'title'); bind('#bkSub', 'subtitle'); bind('#bkAuthor', 'author'); bind('#bkIntro', 'intro');
+  const cur = () => draft.lessons[sel];
+  $('#lsTitle').addEventListener('input', e => { cur().title = e.target.value; saveDraft(); deskList(); deskPreview(); });
+  $('#lsDate').addEventListener('input', e => { cur().date = e.target.value; saveDraft(); deskList(); deskPreview(); });
+  $('#lsNew').addEventListener('change', e => { cur().isNew = e.target.checked; saveDraft(); deskList(); deskPreview(); });
+  let pt; $('#lsBody').addEventListener('input', e => { cur().content = e.target.value; saveDraft(); clearTimeout(pt); pt = setTimeout(deskPreview, 250); });
+  $('#lessonList').addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) deskSelect(+li.dataset.i); });
+  $('#lsAdd').onclick = () => {
+    draft.lessons.push({ id: 'bai-' + Date.now().toString(36), title: 'Bài mới', date: today(), isNew: true,
+      content: '## Mục 1\n\nViết nội dung ở đây. Công thức: $\\sin^2\\alpha + \\cos^2\\alpha = 1$.\n\n[hỏi] Câu hỏi cho học sinh? || Đáp án\n' });
+    saveDraft(); deskSelect(draft.lessons.length - 1); $('#lsTitle').select();
+  };
+  $('#lsDel').onclick = () => { if (cur() && confirm(`Xoá bài “${cur().title}”?`)) { draft.lessons.splice(sel, 1); saveDraft(); deskSelect(sel); } };
+  const move = d => { const j = sel + d; if (j < 0 || j >= draft.lessons.length) return; const a = draft.lessons; [a[sel], a[j]] = [a[j], a[sel]]; saveDraft(); deskSelect(j); };
+  $('#lsUp').onclick = () => move(-1); $('#lsDown').onclick = () => move(1);
+  $('#toolbar').addEventListener('click', e => {
+    const b = e.target.closest('[data-ins]'); if (!b || !cur()) return;
+    const ta = $('#lsBody'), txt = b.dataset.ins.replace(/\\n/g, '\n').replace(/\\\\/g, '\\');
+    const s = ta.selectionStart, pre = ta.value.slice(0, s), needNL = /\n$/.test(txt) && pre && !pre.endsWith('\n') ? '\n' : '';
+    ta.setRangeText(needNL + txt, s, ta.selectionEnd, 'end'); ta.focus(); ta.dispatchEvent(new Event('input'));
+  });
+  $('#btnHelp').onclick = () => $('#helpBox').hidden = !$('#helpBox').hidden;
+  $('#dkView').onclick = () => { viewingDraft = true; book = clone(draft); book.updated = today(); $('#draftFlag').hidden = false; closeDesk(); history.replaceState(null, '', location.pathname + location.search); relayout(false); };
+  $('#dkExport').onclick = () => {
+    draft.updated = today(); saveDraft();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bookJS(draft)], { type: 'text/javascript' })); a.download = 'book.js'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('Đã xuất <b>book.js</b>. Tải file này lên thư mục <b>data/</b> của kho GitHub (ghi đè file cũ).', 7000);
+  };
+  $('#dkImport').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const txt = await f.text(), json = txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1), d = JSON.parse(json);
+      if (!Array.isArray(d.lessons)) throw 0;
+      draft = d; saveDraft(); openDesk(); toast('Đã nhập dữ liệu sách.');
+    } catch { alert('File không đúng định dạng (cần book.js hoặc book.json do bàn viết tạo ra).'); }
+    e.target.value = '';
+  };
+  $('#dkReset').onclick = () => { if (confirm('Bỏ bản nháp và quay về bản đã đăng?')) { store.del(LS.draft); sel = 0; openDesk(); } };
+  // đăng lên GitHub
+  const dlg = $('#ghDialog'), form = $('#ghForm');
+  $('#dkPublish').onclick = () => {
+    const cfg = store.get(LS.gh, {});
+    const guess = location.hostname.endsWith('.github.io') ? { owner: location.hostname.split('.')[0], repo: location.pathname.split('/').filter(Boolean)[0] || location.hostname } : {};
+    for (const k of ['owner','repo','branch','path','token']) if (cfg[k] || guess[k]) form.elements[k].value = cfg[k] || guess[k];
+    form.elements.remember.checked = !!cfg.token;
+    $('#ghStatus').textContent = ''; dlg.showModal();
+  };
+  form.addEventListener('submit', async e => {
+    if (e.submitter?.value !== 'go') return;
+    e.preventDefault();
+    const f = form.elements, cfg = { owner: f.owner.value.trim(), repo: f.repo.value.trim(), branch: f.branch.value.trim() || 'main', path: f.path.value.trim() || 'data/book.js', token: f.token.value.trim() };
+    store.set(LS.gh, f.remember.checked ? cfg : { ...cfg, token: '' });
+    $('#ghStatus').textContent = 'Đang đăng…'; $('#ghGo').disabled = true;
+    try {
+      draft.updated = today();
+      await ghPublish(cfg, bookJS(draft));
+      published = clone(draft); store.set(LS.draft, draft);
+      $('#ghStatus').innerHTML = '✅ Đã đăng! Độc giả sẽ thấy bài mới sau 1–2 phút.';
+      setTimeout(() => dlg.close(), 1800);
+    } catch (err) { $('#ghStatus').textContent = '❌ ' + err.message; }
+    $('#ghGo').disabled = false;
+  });
+}
+
+/* =========================================================
+   8. KHỞI ĐỘNG
+   ========================================================= */
+function route(){
+  if (isAuthorHash()) { openDesk(); return; }
+  if (!$('#desk').hidden) closeDesk();
+  const m = location.hash.match(/^#trang-(\d+)$/), b = location.hash.match(/^#bai-(.+)$/);
+  if (m) goTo(+m[1], true);
+  else if (b) { const i = (book.lessons || []).findIndex(L => L.id === decodeURIComponent(b[1])); if (i >= 0) goTo(lessonStart[i], true); }
+}
+
+function loadData(){
+  return new Promise(res => {
+    if (window.BOOK_DATA) return res(window.BOOK_DATA);
+    const s = document.createElement('script');
+    s.src = 'data/book.js?v=' + Date.now();            // luôn lấy bản mới nhất, tránh bộ nhớ đệm
+    s.onload = () => res(window.BOOK_DATA || null);
+    s.onerror = () => res(null);
+    document.head.appendChild(s);
+  });
+}
+
+async function start(){
+  applyPrefs();
+  published = (await loadData()) || { title: 'Toán Học Sống', subtitle: 'Sách toán sống', author: '', lessons: [] };
+  published.lessons = published.lessons || [];
+  book = published;
+  try { await document.fonts?.ready; } catch {}
+  wireReader(); wireDesk();
+  layoutSize(); paginate(); buildDrawer();
+  $('#loading').remove();
+  pos = 0; show(); route();
+  addEventListener('hashchange', route);
+  // thông báo bài mới cho độc giả quay lại
+  const seen = store.get(LS.seen, null);
+  const fresh = book.lessons.filter(L => L.isNew);
+  if (!isAuthorHash() && book.updated && seen !== book.updated && fresh.length) {
+    const L = fresh[fresh.length - 1], i = book.lessons.indexOf(L);
+    setTimeout(() => toast(`✨ Có bài mới: <b>${esc(L.title)}</b> — chạm để đọc`, 7000, () => goTo(lessonStart[i], true)), 900);
+  }
+  store.set(LS.seen, book.updated || '');
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
