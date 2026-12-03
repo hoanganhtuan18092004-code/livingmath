@@ -123,6 +123,7 @@ function tagBlock(tag, rest){
       if (w === 'duong-tron' || w === 'circle') return { html: circleWidgetHTML() };
       if (w === 'tam-giac' || w === 'triangle') return { html: triangleSVG() };
       if (w.startsWith('mat-phang') || w === 'plane') return { html: planeWidgetHTML(b) };
+      if (w.startsWith('sai-so') || w === 'lam-tron') return { html: errorWidgetHTML(b) };
       return null;
     }
   }
@@ -303,7 +304,50 @@ function initPlane(el){
   }
   requestAnimationFrame(frame);
 }
-function hydrate(root){ $$('[data-widget=circle]', root).forEach(initCircle); $$('[data-widget=plane]', root).forEach(initPlane); syncAudioUI(); }
+/* ---- Số gần đúng, độ chính xác, làm tròn ---- */
+function errorWidgetHTML(spec){
+  const [a, d] = (spec && spec.includes(';')) ? spec.split(';').map(x => x.trim()) : ['1234567', '300'];
+  return `<div class="widget err" data-widget="err">
+  <div class="w-ctrl p-in"><label>a =&nbsp;<input class="e-a" value="${esc(a)}" inputmode="decimal" aria-label="Số gần đúng a"></label>
+  <label>d =&nbsp;<input class="e-d" value="${esc(d)}" inputmode="decimal" aria-label="Độ chính xác d"></label></div>
+  <div class="nline"><div class="nl-axis"></div><div class="nl-seg"></div><div class="nl-dot"></div><div class="nl-round"></div>
+  <span class="nl-lab l"></span><span class="nl-lab m"></span><span class="nl-lab r"></span><span class="nl-lab q"></span></div>
+  <div class="w-out">&nbsp;</div></div>`;
+}
+const HANG = { '-6':'phần triệu','-5':'phần trăm nghìn','-4':'phần chục nghìn','-3':'phần nghìn','-2':'phần trăm','-1':'phần mười',
+  '0':'đơn vị','1':'chục','2':'trăm','3':'nghìn','4':'chục nghìn','5':'trăm nghìn','6':'triệu','7':'chục triệu','8':'trăm triệu','9':'tỉ' };
+const viNum = (x, frac = 10) => Number(x).toLocaleString('vi-VN', { maximumFractionDigits: frac }).replace(/\./g, '\u202f');
+const parseVi = v => { v = String(v).trim().replace(/\s/g, '').replace(/[−–]/g, '-'); if (/,/.test(v)) v = v.replace(/\./g, '').replace(',', '.'); return v === '' ? NaN : Number(v); };
+function roundByPrecision(a, d){
+  let k = Math.floor(Math.log10(d)) + 1;
+  while (Math.pow(10, k - 1) > d) k--;
+  while (Math.pow(10, k) <= d) k++;
+  const u = Math.pow(10, k), r = Math.round(Math.abs(a) / u) * u * Math.sign(a);
+  return { k, u, r: k < 0 ? Number(r.toFixed(-k)) : r };
+}
+function initErr(el){
+  if (el._on) return; el._on = true;
+  const ia = $('.e-a', el), id = $('.e-d', el), out = $('.w-out', el);
+  const seg = $('.nl-seg', el), dot = $('.nl-dot', el), rd = $('.nl-round', el), labs = $$('.nl-lab', el);
+  ['pointerdown','touchstart','keydown'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+  function upd(){
+    const a = parseVi(ia.value), d = parseVi(id.value);
+    ia.classList.toggle('bad', !isFinite(a)); id.classList.toggle('bad', !(d > 0));
+    if (!isFinite(a) || !(d > 0)) { out.textContent = 'Nhập a là một số, d là số dương (dùng dấu phẩy cho phần thập phân).'; return; }
+    const { k, u, r } = roundByPrecision(a, d);
+    const lo = a - 2.6 * d, hi = a + 2.6 * d, X = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+    seg.style.left = X(a - d) + '%'; seg.style.width = (X(a + d) - X(a - d)) + '%'; dot.style.left = X(a) + '%';
+    const inView = r >= lo && r <= hi; rd.style.display = inView ? '' : 'none'; rd.style.left = X(r) + '%';
+    const fd = Math.max(0, -Math.floor(Math.log10(d)) + 2);
+    [[labs[0], a - d], [labs[1], a], [labs[2], a + d]].forEach(([l, v]) => { l.textContent = viNum(v, fd); l.style.left = X(v) + '%'; });
+    labs[3].textContent = inView ? 'làm tròn: ' + viNum(r, Math.max(0, -k)) : ''; labs[3].style.left = X(r) + '%';
+    const rel = a !== 0 ? d / Math.abs(a) * 100 : Infinity;
+    out.innerHTML = `Số đúng nằm trong đoạn <b class="c">[${viNum(a - d, fd)}; ${viNum(a + d, fd)}]</b> · sai số tương đối ${isFinite(rel) ? '≤ <b class="c">' + viNum(rel, rel < 0.01 ? 6 : 3) + '%</b>' : 'không xác định (a = 0)'}<br>`
+      + `${HANG[k] ? `Hàng thấp nhất có 1 đơn vị (${viNum(u, Math.max(0, -k))}) lớn hơn d là <b>hàng ${HANG[k]}</b>` : `Làm tròn đến bội của ${viNum(u, Math.max(0, -k))}`} → số quy tròn: <b class="s">${viNum(r, Math.max(0, -k))}</b>`;
+  }
+  [ia, id].forEach(i => i.addEventListener('input', upd)); upd();
+}
+function hydrate(root){ $$('[data-widget=circle]', root).forEach(initCircle); $$('[data-widget=plane]', root).forEach(initPlane); $$('[data-widget=err]', root).forEach(initErr); syncAudioUI(); }
 
 /* =========================================================
    3. ÂM THANH  /  VIDEO  /  CÂU HỎI (bắt sự kiện chung)
@@ -739,7 +783,11 @@ async function start(){
   published = (await loadData()) || { title: 'Toán Học Sống', subtitle: 'Sách toán sống', author: '', lessons: [] };
   published.lessons = published.lessons || [];
   book = published;
-  try { await document.fonts?.ready; } catch {}
+  try {
+    // tải trước font công thức và font chữ để đo trang cho đúng
+    await Promise.all(['KaTeX_Main','KaTeX_Math','KaTeX_Size1','KaTeX_Size2','KaTeX_AMS','Literata'].flatMap(f => [document.fonts.load(`16px ${f}`), document.fonts.load(`italic 16px ${f}`), document.fonts.load(`bold 16px ${f}`)]).map(p => p.catch(() => {})));
+    await document.fonts?.ready;
+  } catch {}
   wireReader(); wireDesk();
   layoutSize(); paginate(); buildDrawer();
   $('#loading').remove();

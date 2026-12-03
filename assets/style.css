@@ -138,6 +138,15 @@ a{color:var(--accent)}
 .p-in label{display:flex;align-items:center;font-family:var(--serif);font-size:1.15em;color:var(--ink)}
 .p-in input{width:5.2em;font:inherit;font-size:.85em;text-align:center;border:1px solid var(--rule);border-radius:5px;background:var(--paper);color:var(--ink);padding:1px 3px;margin:0 1px}
 .p-in input.bad{border-color:var(--sin)}
+.nline{position:relative;height:4.2em;margin:.4em .8em .2em;font-family:var(--ui);font-size:.72em}
+.nl-axis{position:absolute;left:0;right:0;top:1.6em;border-top:1.5px solid var(--muted)}
+.nl-seg{position:absolute;top:1.25em;height:.75em;background:color-mix(in srgb,var(--cos) 30%,transparent);border:1.5px solid var(--cos);border-radius:3px}
+.nl-dot,.nl-round{position:absolute;top:1.2em;width:.8em;height:.8em;margin-left:-.4em;border-radius:50%;background:var(--ink)}
+.nl-round{background:var(--sin);top:1.3em;width:.6em;height:.6em;margin-left:-.3em}
+.nl-lab{position:absolute;transform:translateX(-50%);white-space:nowrap;color:var(--muted);top:2.3em}
+.nl-lab.m{color:var(--ink);top:-.2em;font-weight:600}
+.nl-lab.q{color:var(--sin);top:3.3em}
+.widget.err .w-out{font-size:.78em;line-height:1.5}
 .w-out b.s{color:var(--sin)} .w-out b.c{color:var(--cos)}
 
 /* bìa */
@@ -244,3 +253,7 @@ a{color:var(--accent)}
   .nav-arrow{display:none}
   .topbar{padding:6px 8px}
 }
+/* giữ chỗ cho ô kết quả của hình tương tác để dàn trang chính xác */
+.widget.circle .w-out{min-height:3.2em}
+.widget.plane .w-out{min-height:4.6em}
+.widget.err .w-out{min-height:6.2em}
