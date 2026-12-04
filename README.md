@@ -12,7 +12,7 @@ còn tác giả thêm bài mới, câu hỏi mới, âm thanh, video bất cứ 
 
 Kho mã nguồn: https://github.com/hoanganhtuan18092004-code/livingmath
 
-Link riêng cho từng bài: `.../#bai-ham-sin-cos`, `.../#bai-mat-phang-3-diem`, `.../#bai-so-gan-dung-sai-so` · cho từng trang: `.../#trang-5`.
+Link riêng cho từng bài: `.../#bai-ham-sin-cos`, `.../#bai-mat-phang-3-diem`, `.../#bai-so-gan-dung-sai-so`, `.../#bai-tam-ti-cu` · cho từng trang: `.../#trang-5`.
 
 ## Cấu trúc thư mục
 
@@ -65,12 +65,14 @@ Lưu ý: ai biết link `#tac-gia` cũng mở được bàn viết, nhưng chỉ
 | `[tương tác] tam-giac` | hình tam giác vuông đối, kề, huyền |
 | `[tương tác] mat-phang \| 1,0,0; 0,2,0; 0,0,3` | mặt phẳng qua 3 điểm A, B, C trong Oxyz: học sinh nhập toạ độ, kéo để xoay, máy tính vectơ pháp tuyến và phương trình |
 | `[tương tác] sai-so \| 1234567; 300` | nhập số gần đúng a và độ chính xác d: vẽ đoạn chứa số đúng, tính sai số tương đối, làm tròn đúng quy tắc |
+| `[tương tác] ti-cu \| 1; 1; 1; 0` | tứ diện ABCD 3D, kéo các hệ số α, β, γ, δ để thấy tâm tỉ cự I di chuyển (kể cả hệ số âm, tổng bằng 0) |
 | `---` | sang trang mới |
 
 Sách tự dàn trang theo kích cỡ màn hình: máy tính hiện hai trang mở, điện thoại hiện một trang.
 
 ## Lịch sử phiên bản
 
+- **v1.3.0** (04/12/2026): thêm Bài 4 "Tâm tỉ cự trong không gian" (định nghĩa, các trường hợp riêng, công thức toạ độ, bài toán cực trị, 3 ví dụ, 5 câu hỏi luyện tập); thêm hình 3D `[tương tác] ti-cu`.
 - **v1.2.0** (03/12/2026): thêm Bài 3 "Số gần đúng và sai số" (số đúng, số gần đúng, sai số tuyệt đối, độ chính xác, sai số tương đối, quy tròn, 5 câu hỏi luyện tập); thêm công cụ `[tương tác] sai-so`; dàn trang chính xác hơn (chờ font công thức, giữ chỗ cho ô kết quả).
 - **v1.1.0** (03/12/2026): thêm Bài 2 "Phương trình mặt phẳng đi qua 3 điểm không thẳng hàng" (tích có hướng, quy trình 4 bước, 2 ví dụ, phương trình đoạn chắn, 5 câu hỏi luyện tập); thêm hình tương tác 3D `[tương tác] mat-phang`; sửa link thẳng tới bài (`#bai-...`) khi mở lần đầu.
 - **v1.0.0** (03/12/2026): bản đầu tiên, Bài 1 "Hàm sin và hàm cos: bóng của một chuyển động quay".

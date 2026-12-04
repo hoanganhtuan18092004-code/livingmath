@@ -257,3 +257,10 @@ a{color:var(--accent)}
 .widget.circle .w-out{min-height:3.2em}
 .widget.plane .w-out{min-height:4.6em}
 .widget.err .w-out{min-height:6.2em}
+.widget.bary canvas{aspect-ratio:2/1}
+.b-in{display:grid;grid-template-columns:1fr 1fr;gap:.15em 1em;font-family:var(--ui);font-size:.72em;margin-top:.3em}
+.b-in label{display:flex;align-items:center;gap:.4em}
+.b-in span{font-family:var(--serif);font-style:italic;font-size:1.25em;width:1em;color:var(--ink)}
+.b-in input{flex:1;min-width:0;accent-color:var(--accent)}
+.b-in b{min-width:2.2em;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+.widget.bary .w-out{min-height:4.6em}

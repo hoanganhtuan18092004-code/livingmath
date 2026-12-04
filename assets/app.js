@@ -124,6 +124,7 @@ function tagBlock(tag, rest){
       if (w === 'tam-giac' || w === 'triangle') return { html: triangleSVG() };
       if (w.startsWith('mat-phang') || w === 'plane') return { html: planeWidgetHTML(b) };
       if (w.startsWith('sai-so') || w === 'lam-tron') return { html: errorWidgetHTML(b) };
+      if (w.startsWith('ti-cu') || w === 'barycenter') return { html: baryWidgetHTML(b) };
       return null;
     }
   }
@@ -347,7 +348,75 @@ function initErr(el){
   }
   [ia, id].forEach(i => i.addEventListener('input', upd)); upd();
 }
-function hydrate(root){ $$('[data-widget=circle]', root).forEach(initCircle); $$('[data-widget=plane]', root).forEach(initPlane); $$('[data-widget=err]', root).forEach(initErr); syncAudioUI(); }
+/* ---- Tâm tỉ cự của tứ diện ABCD với hệ số α, β, γ, δ ---- */
+const BARY_PTS = [[4,0,0],[0,4,0],[0,0,4],[0,0,0]], BARY_N = ['A','B','C','D'], BARY_G = ['α','β','γ','δ'];
+function baryWidgetHTML(spec){
+  let w = (spec || '').replace(/[−–]/g, '-').split(/[;,\s]+/).filter(Boolean).map(Number);
+  if (w.length !== 4 || w.some(isNaN)) w = [1, 1, 1, 0];
+  return `<div class="widget bary" data-widget="bary"><canvas></canvas>
+  <div class="b-in">${BARY_N.map((n, i) => `<label><span>${BARY_G[i]}</span><input type="range" min="-3" max="3" step="0.5" value="${w[i]}" aria-label="Hệ số tại ${n}"><b>${w[i]}</b></label>`).join('')}</div>
+  <div class="w-out">&nbsp;</div></div>`;
+}
+function initBary(el){
+  if (el._on) return; el._on = true;
+  const cv = $('canvas', el), ctx = cv.getContext('2d'), rs = $$('input', el), bs = $$('.b-in b', el), out = $('.w-out', el);
+  let yaw = -0.75, pitch = 0.38, drag = null, auto = true, last = performance.now(), W8 = rs.map(r => +r.value), I = null;
+  const f = x => numFmt(x).replace('.', ',');
+  const upd = () => {
+    W8 = rs.map(r => +r.value); bs.forEach((b, i) => b.textContent = f(W8[i]));
+    const S = W8.reduce((a, b) => a + b, 0);
+    const terms = W8.map((w, i) => w ? `${w === 1 ? '' : w === -1 ? '-' : String(w).replace('.', '{,}')}\\overrightarrow{I${BARY_N[i]}}` : '').filter(Boolean);
+    const eq = tex((terms.join(' + ').replace(/\+ -/g, '- ') || '0') + ' = \\vec 0', false);
+    if (Math.abs(S) < 1e-9) { I = null; out.innerHTML = `Tổng hệ số = 0 → <b class="s">không tồn tại tâm tỉ cự</b> (không có điểm I nào thoả ${eq}).`; return; }
+    I = [0, 1, 2].map(k => W8.reduce((a, w, i) => a + w * BARY_PTS[i][k], 0) / S);
+    out.innerHTML = `Tổng hệ số = <b>${f(S)}</b> · vectơ: ${eq}<br>Tâm tỉ cự <b class="s">I = (${I.map(f).join('; ')})</b>`;
+  };
+  rs.forEach(r => r.addEventListener('input', upd)); upd();
+  ['pointerdown','touchstart','keydown'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+  cv.style.touchAction = 'none'; cv.style.cursor = 'grab';
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, yaw, pitch }; auto = false; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => { if (!drag) return; yaw = drag.yaw + (e.clientX - drag.x) * 0.01; pitch = Math.max(-1.2, Math.min(1.4, drag.pitch + (e.clientY - drag.y) * 0.01)); });
+  cv.addEventListener('pointerup', () => drag = null);
+  const css = n => getComputedStyle(el).getPropertyValue(n).trim();
+  function frame(now){
+    if (!cv.isConnected) return;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (auto) yaw += dt * 0.3;
+    const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    if (!W) { requestAnimationFrame(frame); return; }
+    if (cv.width !== Math.round(W*dpr)) { cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr); }
+    ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+    const ink = css('--ink'), mute = css('--muted'), red = css('--sin'), blue = css('--cos'), acc = css('--accent');
+    const cy_ = Math.cos(yaw), sy_ = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const raw = p => { const x1 = p[0]*cy_ - p[1]*sy_, y1 = p[0]*sy_ + p[1]*cy_; return [x1, -(p[2]*cp + y1*sp)]; };
+    const AX = 5.5, pts = [...BARY_PTS, [AX,0,0], [0,AX,0], [0,0,AX], ...(I ? [I] : [])].map(raw);
+    const x0 = Math.min(...pts.map(q => q[0])), x1 = Math.max(...pts.map(q => q[0])), y0 = Math.min(...pts.map(q => q[1])), y1 = Math.max(...pts.map(q => q[1]));
+    const s = Math.min((W - 40) / (x1 - x0 || 1), (H - 34) / (y1 - y0 || 1));
+    const pr = p => { const q = raw(p); return [W/2 + (q[0] - (x0 + x1)/2) * s, H/2 + (q[1] - (y0 + y1)/2) * s]; };
+    const line = (a, b, col, w = 1.3, dash) => { const A = pr(a), B = pr(b); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(...A); ctx.lineTo(...B); ctx.stroke(); ctx.setLineDash([]); };
+    ctx.font = `${Math.max(10, H*0.062)}px Be Vietnam Pro, sans-serif`;
+    // trục
+    [[[5.5,0,0],'x'],[[0,5.5,0],'y'],[[0,0,5.5],'z']].forEach(([e, t]) => { line([0,0,0], e, mute, 0.8, [2,4]); const q = pr(e); ctx.fillStyle = mute; ctx.fillText(t, q[0] + 4, q[1]); });
+    // tứ diện
+    const P = BARY_PTS;
+    ctx.fillStyle = acc; ctx.globalAlpha = 0.08; ctx.beginPath(); [P[0],P[1],P[2]].map(pr).forEach((q, i) => i ? ctx.lineTo(...q) : ctx.moveTo(...q)); ctx.fill(); ctx.globalAlpha = 1;
+    [[0,1],[1,2],[2,0],[0,3],[1,3],[2,3]].forEach(([i, j]) => line(P[i], P[j], ink, 1.2));
+    // đoạn nối I với các đỉnh có hệ số khác 0
+    if (I) W8.forEach((w, i) => { if (w) line(I, P[i], w > 0 ? blue : red, 1.6, w > 0 ? [] : [5,4]); });
+    // các đỉnh: to nhỏ theo |hệ số|, đỏ nếu âm
+    P.forEach((p, i) => {
+      const q = pr(p), w = W8[i], r = 3 + Math.abs(w) * 2.4;
+      ctx.fillStyle = w < 0 ? red : (w > 0 ? blue : mute); ctx.globalAlpha = w ? 0.9 : 0.5;
+      ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, Math.PI*2); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.fillStyle = ink; ctx.fillText(BARY_N[i], q[0] + r + 3, q[1] - r);
+    });
+    if (I) { const q = pr(I); ctx.strokeStyle = acc; ctx.fillStyle = css('--paper'); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(q[0], q[1], 6.5, 0, Math.PI*2); ctx.fill(); ctx.stroke(); ctx.fillStyle = acc; ctx.fillText('I', q[0] + 9, q[1] + 14); }
+    ctx.fillStyle = mute; ctx.fillText('kéo để xoay', 6, H - 6);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+function hydrate(root){ $$('[data-widget=bary]', root).forEach(initBary);  $$('[data-widget=circle]', root).forEach(initCircle); $$('[data-widget=plane]', root).forEach(initPlane); $$('[data-widget=err]', root).forEach(initErr); syncAudioUI(); }
 
 /* =========================================================
    3. ÂM THANH  /  VIDEO  /  CÂU HỎI (bắt sự kiện chung)
