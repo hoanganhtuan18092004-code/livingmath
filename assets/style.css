@@ -264,3 +264,11 @@ a{color:var(--accent)}
 .b-in input{flex:1;min-width:0;accent-color:var(--accent)}
 .b-in b{min-width:2.2em;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
 .widget.bary .w-out{min-height:4.6em}
+.widget.boxw canvas{aspect-ratio:2/1}
+.b-in.b3{grid-template-columns:1fr 1fr 1fr}
+.widget.boxw .w-out{min-height:6.2em;font-size:.7em;line-height:1.55}
+.b-in{grid-template-columns:repeat(2,minmax(0,1fr))}
+.b-in.b3{grid-template-columns:repeat(3,minmax(0,1fr));gap:.15em .6em}
+.b-in label{min-width:0}
+.b-in b{min-width:1.8em}
+.widget{max-width:100%;overflow:hidden}
