@@ -275,3 +275,5 @@ a{color:var(--accent)}
 .widget.addw canvas{aspect-ratio:2/1}
 .widget.addw .w-out{min-height:5.6em;font-size:.68em;line-height:1.6;text-align:left}
 .w-out b.ok{color:#3c8c4a}
+.widget.sumw canvas{aspect-ratio:2/1}
+.widget.sumw .w-out{min-height:5.6em;font-size:.68em;line-height:1.6;text-align:left}
