@@ -12,7 +12,7 @@ còn tác giả thêm bài mới, câu hỏi mới, âm thanh, video bất cứ 
 
 Kho mã nguồn: https://github.com/hoanganhtuan18092004-code/livingmath
 
-Link riêng cho từng bài: `.../#bai-ham-sin-cos`, `.../#bai-mat-phang-3-diem`, `.../#bai-so-gan-dung-sai-so`, `.../#bai-tam-ti-cu`, `.../#bai-phuong-phap-toa-do`, `.../#bai-cong-thuc-cong`, `.../#bai-tong-thanh-tich` · cho từng trang: `.../#trang-5`.
+Link riêng cho từng bài: `.../#bai-ham-sin-cos`, `.../#bai-mat-phang-3-diem`, `.../#bai-so-gan-dung-sai-so`, `.../#bai-tam-ti-cu`, `.../#bai-phuong-phap-toa-do`, `.../#bai-cong-thuc-cong`, `.../#bai-tong-thanh-tich`, `.../#bai-ban-chat-ha-bac` · cho từng trang: `.../#trang-5`.
 
 ## Cấu trúc thư mục
 
@@ -69,12 +69,14 @@ Lưu ý: ai biết link `#tac-gia` cũng mở được bàn viết, nhưng chỉ
 | `[tương tác] hinh-hop \| 1; 1; 1` | hình hộp ABCD.A'B'C'D' đặt vào Oxyz: kéo a, b, c, xem toạ độ đỉnh, mặt phẳng (A'BD), khoảng cách từ A, AC' có vuông góc không |
 | `[tương tác] cong-thuc-cong \| 45; 30` | kéo hai góc a, b trên đường tròn đơn vị, máy tính hai vế công thức cộng và so sánh sin(a + b) với sin a + sin b |
 | `[tương tác] tong-tich \| 70; 20` | cộng hai vectơ đơn vị thành hình thoi: thấy cos a + cos b, sin a + sin b là bóng của vectơ tổng; kiểm chứng công thức tổng thành tích và sin a + cos a = √2 sin(a + 45°) |
+| `[tương tác] ha-bac \| 30` | góc nội tiếp x và góc ở tâm 2x trên đường tròn (AF = 1 + cos 2x = 2cos²x), kèm đồ thị cos²x, sin²x dao động quanh trung bình ½ |
 | `---` | sang trang mới |
 
 Sách tự dàn trang theo kích cỡ màn hình: máy tính hiện hai trang mở, điện thoại hiện một trang.
 
 ## Lịch sử phiên bản
 
+- **v1.7.0** (11/12/2026): thêm Bài 8 "Bản chất của các công thức hạ bậc" (ba góc nhìn: đồ thị, góc nội tiếp, giá trị trung bình; điện xoay chiều và giá trị hiệu dụng; 3 ví dụ; hạ bậc ba và chuỗi Fourier; 5 câu hỏi); thêm hình tương tác `[tương tác] ha-bac`; sửa lỗi chữ đậm chứa công thức hiện nguyên dấu `**`.
 - **v1.6.0** (11/12/2026): thêm Bài 7 "Biến đổi tổng thành tích và tích thành tổng" (chứng minh từ công thức cộng, câu vè, ý nghĩa hình học hình thoi, sin a + cos b, a sin x + b cos x, giá trị lớn nhất, phương trình, tiếng phách khi lên dây đàn, 5 câu hỏi); thêm hình tương tác `[tương tác] tong-tich`.
 - **v1.5.0** (11/12/2026): thêm Bài 6 "Các công thức cộng lượng giác" (sai lầm hay gặp, bốn công thức và câu vè, chứng minh bằng tích vô hướng, 3 ví dụ, công thức nhân đôi, phép quay, 5 câu hỏi); thêm hình tương tác `[tương tác] cong-thuc-cong`.
 - **v1.4.0** (05/12/2026): thêm Bài 5 "Phương pháp toạ độ trong không gian" (hệ trục Oxyz, bảng công thức, đường thẳng, mặt phẳng, mặt cầu, khoảng cách và góc, đặt hệ trục cho bài hình không gian, 3 ví dụ, 5 câu hỏi); thêm hình 3D `[tương tác] hinh-hop`; sửa thanh trượt tràn ngang trên điện thoại.

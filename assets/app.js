@@ -42,13 +42,14 @@ function tex(src, display){
   return `<span class="math-fallback">${esc(src)}</span>`;
 }
 function inline(s){
-  return String(s).split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g).map((seg, i) => {
-    if (i % 2) return seg.startsWith('$$') ? tex(seg.slice(2, -2), true) : tex(seg.slice(1, -1), false);
-    return esc(seg)
-      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-      .replace(/\*([^*]+)\*/g, '<i>$1</i>')
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  }).join('');
+  // tách công thức ra trước, định dạng chữ (đậm, nghiêng, liên kết), rồi mới đặt công thức trở lại
+  const maths = [];
+  const t = String(s).replace(/\$\$[\s\S]+?\$\$|\$[^$\n]+?\$/g, m => { maths.push(m); return '\u0000' + (maths.length - 1) + '\u0000'; });
+  return esc(t)
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/\*([^*]+)\*/g, '<i>$1</i>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => { const m = maths[+i]; return m.startsWith('$$') ? tex(m.slice(2, -2), true) : tex(m.slice(1, -1), false); });
 }
 const splitPipe = (s, sep='|') => { const i = s.indexOf(sep); return i < 0 ? [s.trim(), ''] : [s.slice(0,i).trim(), s.slice(i+sep.length).trim()]; };
 const norm = t => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/[\s_]+/g,'-');
@@ -128,6 +129,7 @@ function tagBlock(tag, rest){
       if (w.startsWith('hinh-hop') || w === 'box') return { html: boxWidgetHTML(b) };
       if (w.startsWith('cong-thuc-cong') || w === 'addition') return { html: addWidgetHTML(b) };
       if (w.startsWith('tong-tich') || w === 'sum-product') return { html: sumWidgetHTML(b) };
+      if (w.startsWith('ha-bac') || w === 'power-reduction') return { html: powWidgetHTML(b) };
       return null;
     }
   }
@@ -613,7 +615,69 @@ function initSum(el){
   }
   requestAnimationFrame(frame);
 }
-function hydrate(root){ $$('[data-widget=sum]', root).forEach(initSum); $$('[data-widget=add]', root).forEach(initAdd); $$('[data-widget=box]', root).forEach(initBox); $$('[data-widget=bary]', root).forEach(initBary);  $$('[data-widget=circle]', root).forEach(initCircle); $$('[data-widget=plane]', root).forEach(initPlane); $$('[data-widget=err]', root).forEach(initErr); syncAudioUI(); }
+/* ---- Hạ bậc: góc nội tiếp + đồ thị cos²x, sin²x ---- */
+function powWidgetHTML(spec){
+  const x0 = Number((spec || '').trim()) || 30;
+  return `<div class="widget poww" data-widget="pow"><canvas></canvas>
+  <div class="w-ctrl"><button data-w="play" aria-label="Dừng/chạy">▶</button><input type="range" min="0" max="360" step="1" value="${x0}" aria-label="Góc x"><span class="w-deg">${x0}°</span></div>
+  <div class="w-out">&nbsp;</div></div>`;
+}
+function initPow(el){
+  if (el._on) return; el._on = true;
+  const cv = $('canvas', el), ctx = cv.getContext('2d'), btn = $('[data-w=play]', el), rng = $('input', el), dOut = $('.w-deg', el), out = $('.w-out', el);
+  let X = +rng.value, playing = false, last = performance.now(), shown = null;
+  btn.onclick = e => { e.stopPropagation(); playing = !playing; btn.textContent = playing ? '⏸' : '▶'; };
+  rng.oninput = () => { playing = false; btn.textContent = '▶'; X = +rng.value; };
+  ['pointerdown','touchstart','keydown'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+  const css = n => getComputedStyle(el).getPropertyValue(n).trim();
+  const rad = d => d * Math.PI / 180, r3 = v => (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3).replace('.', ',').replace('-', '−');
+  function frame(now){
+    if (!cv.isConnected) return;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (playing) { X = (X + dt * 30) % 360; rng.value = Math.round(X); }
+    const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    const key = Math.round(X * 10) + ':' + W + ':' + document.body.className;
+    if (W && key !== shown) {
+      shown = key;
+      if (cv.width !== Math.round(W*dpr)) { cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr); }
+      ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+      const ink = css('--ink'), mute = css('--muted'), red = css('--sin'), blue = css('--cos'), acc = css('--accent'), rule = css('--rule');
+      ctx.font = `${Math.max(10, H*0.058)}px Be Vietnam Pro, sans-serif`;
+      // --- trái: đường tròn, A(-1;0), M ở góc 2x, góc nội tiếp tại A bằng x
+      const R = H * 0.36, cx = H * 0.52, cy = H * 0.5, t = rad(2 * X);
+      const P = (u, v) => [cx + R*u, cy - R*v], A = P(-1, 0), M = P(Math.cos(t), Math.sin(t)), F = P(Math.cos(t), 0), O = P(0, 0);
+      ctx.strokeStyle = mute; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx - R*1.15, cy); ctx.lineTo(cx + R*1.15, cy); ctx.stroke();
+      ctx.strokeStyle = ink; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.stroke();
+      // góc ở tâm 2x (cam), góc nội tiếp x tại A (xanh)
+      ctx.strokeStyle = acc; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, R*0.22, 0, -((t % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI), true); ctx.stroke();
+      const ang = Math.atan2(-(M[1] - A[1]), M[0] - A[0]);
+      ctx.strokeStyle = blue; ctx.beginPath(); ctx.arc(A[0], A[1], R*0.3, 0, -ang, ang > 0); ctx.stroke();
+      ctx.strokeStyle = mute; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(...O); ctx.lineTo(...M); ctx.stroke();
+      ctx.strokeStyle = ink; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(...A); ctx.lineTo(...M); ctx.stroke();
+      ctx.setLineDash([3,3]); ctx.strokeStyle = mute; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(...M); ctx.lineTo(...F); ctx.stroke(); ctx.setLineDash([]);
+      ctx.lineCap = 'round'; ctx.strokeStyle = blue; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(...A); ctx.lineTo(...F); ctx.stroke(); ctx.lineCap = 'butt';
+      [[A,'A'],[M,'M'],[O,'O']].forEach(([q, n]) => { ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(q[0], q[1], 3.2, 0, Math.PI*2); ctx.fill(); ctx.fillText(n, q[0] + (n === 'A' ? -14 : 5), q[1] - 6); });
+      ctx.fillStyle = blue; ctx.fillText('x', A[0] + R*0.34, A[1] - 4); ctx.fillStyle = acc; ctx.fillText('2x', cx + R*0.25, cy - R*0.1);
+      // --- phải: đồ thị trên [0°; 360°]
+      const gx0 = H * 1.1, gx1 = W - 8, gy0 = H * 0.86, gy1 = H * 0.14, gX = d => gx0 + (gx1 - gx0) * d / 360, gY = v => gy0 + (gy1 - gy0) * v;
+      ctx.strokeStyle = mute; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(gx0, gy0); ctx.lineTo(gx1, gy0); ctx.moveTo(gx0, gy0); ctx.lineTo(gx0, gy1 - 6); ctx.stroke();
+      ctx.setLineDash([5,4]); ctx.strokeStyle = acc; ctx.beginPath(); ctx.moveTo(gx0, gY(0.5)); ctx.lineTo(gx1, gY(0.5)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = mute; ctx.fillText('1', gx0 - 10, gY(1) + 4); ctx.fillText('½', gx0 - 10, gY(0.5) + 4); ctx.fillText('360°', gx1 - 28, gy0 + 13);
+      const curve = (f, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); for (let d = 0; d <= 360; d += 3) { const q = [gX(d), gY(f(rad(d)))]; d ? ctx.lineTo(...q) : ctx.moveTo(...q); } ctx.stroke(); };
+      curve(x => Math.cos(x) ** 2, blue, 2.2); curve(x => Math.sin(x) ** 2, red, 2.2);
+      ctx.strokeStyle = mute; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(gX(X), gy0); ctx.lineTo(gX(X), gy1); ctx.stroke();
+      const c2 = Math.cos(rad(X)) ** 2, s2 = Math.sin(rad(X)) ** 2;
+      [[c2, blue], [s2, red]].forEach(([v, col]) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(gX(X), gY(v), 4, 0, Math.PI*2); ctx.fill(); });
+      ctx.fillStyle = acc; ctx.fillText('trung bình ½', gx1 - 76, gY(0.5) - 5);
+      dOut.textContent = Math.round(X) + '°';
+      out.innerHTML = `AF = 1 + cos 2x = <b class="c">${r3(1 + Math.cos(rad(2*X)))}</b> = 2cos²x ✓ · `
+        + `<b class="c">cos²x = ${r3(c2)}</b> = (1 + cos 2x)/2 · <b class="s">sin²x = ${r3(s2)}</b> = (1 − cos 2x)/2 · tổng = 1`;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+function hydrate(root){ $$('[data-widget=pow]', root).forEach(initPow); $$('[data-widget=sum]', root).forEach(initSum); $$('[data-widget=add]', root).forEach(initAdd); $$('[data-widget=box]', root).forEach(initBox); $$('[data-widget=bary]', root).forEach(initBary);  $$('[data-widget=circle]', root).forEach(initCircle); $$('[data-widget=plane]', root).forEach(initPlane); $$('[data-widget=err]', root).forEach(initErr); syncAudioUI(); }
 
 /* =========================================================
    3. ÂM THANH  /  VIDEO  /  CÂU HỎI (bắt sự kiện chung)
