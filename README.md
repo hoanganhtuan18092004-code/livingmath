@@ -12,7 +12,7 @@ còn tác giả thêm bài mới, câu hỏi mới, âm thanh, video bất cứ 
 
 Kho mã nguồn: https://github.com/hoanganhtuan18092004-code/livingmath
 
-Link riêng cho từng bài: `.../#bai-ham-sin-cos`, `.../#bai-mat-phang-3-diem`, `.../#bai-so-gan-dung-sai-so`, `.../#bai-tam-ti-cu`, `.../#bai-phuong-phap-toa-do` · cho từng trang: `.../#trang-5`.
+Link riêng cho từng bài: `.../#bai-ham-sin-cos`, `.../#bai-mat-phang-3-diem`, `.../#bai-so-gan-dung-sai-so`, `.../#bai-tam-ti-cu`, `.../#bai-phuong-phap-toa-do`, `.../#bai-cong-thuc-cong` · cho từng trang: `.../#trang-5`.
 
 ## Cấu trúc thư mục
 
@@ -67,12 +67,14 @@ Lưu ý: ai biết link `#tac-gia` cũng mở được bàn viết, nhưng chỉ
 | `[tương tác] sai-so \| 1234567; 300` | nhập số gần đúng a và độ chính xác d: vẽ đoạn chứa số đúng, tính sai số tương đối, làm tròn đúng quy tắc |
 | `[tương tác] ti-cu \| 1; 1; 1; 0` | tứ diện ABCD 3D, kéo các hệ số α, β, γ, δ để thấy tâm tỉ cự I di chuyển (kể cả hệ số âm, tổng bằng 0) |
 | `[tương tác] hinh-hop \| 1; 1; 1` | hình hộp ABCD.A'B'C'D' đặt vào Oxyz: kéo a, b, c, xem toạ độ đỉnh, mặt phẳng (A'BD), khoảng cách từ A, AC' có vuông góc không |
+| `[tương tác] cong-thuc-cong \| 45; 30` | kéo hai góc a, b trên đường tròn đơn vị, máy tính hai vế công thức cộng và so sánh sin(a + b) với sin a + sin b |
 | `---` | sang trang mới |
 
 Sách tự dàn trang theo kích cỡ màn hình: máy tính hiện hai trang mở, điện thoại hiện một trang.
 
 ## Lịch sử phiên bản
 
+- **v1.5.0** (11/12/2026): thêm Bài 6 "Các công thức cộng lượng giác" (sai lầm hay gặp, bốn công thức và câu vè, chứng minh bằng tích vô hướng, 3 ví dụ, công thức nhân đôi, phép quay, 5 câu hỏi); thêm hình tương tác `[tương tác] cong-thuc-cong`.
 - **v1.4.0** (05/12/2026): thêm Bài 5 "Phương pháp toạ độ trong không gian" (hệ trục Oxyz, bảng công thức, đường thẳng, mặt phẳng, mặt cầu, khoảng cách và góc, đặt hệ trục cho bài hình không gian, 3 ví dụ, 5 câu hỏi); thêm hình 3D `[tương tác] hinh-hop`; sửa thanh trượt tràn ngang trên điện thoại.
 - **v1.3.0** (04/12/2026): thêm Bài 4 "Tâm tỉ cự trong không gian" (định nghĩa, các trường hợp riêng, công thức toạ độ, bài toán cực trị, 3 ví dụ, 5 câu hỏi luyện tập); thêm hình 3D `[tương tác] ti-cu`.
 - **v1.2.0** (03/12/2026): thêm Bài 3 "Số gần đúng và sai số" (số đúng, số gần đúng, sai số tuyệt đối, độ chính xác, sai số tương đối, quy tròn, 5 câu hỏi luyện tập); thêm công cụ `[tương tác] sai-so`; dàn trang chính xác hơn (chờ font công thức, giữ chỗ cho ô kết quả).

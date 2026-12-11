@@ -272,3 +272,6 @@ a{color:var(--accent)}
 .b-in label{min-width:0}
 .b-in b{min-width:1.8em}
 .widget{max-width:100%;overflow:hidden}
+.widget.addw canvas{aspect-ratio:2/1}
+.widget.addw .w-out{min-height:5.6em;font-size:.68em;line-height:1.6;text-align:left}
+.w-out b.ok{color:#3c8c4a}
